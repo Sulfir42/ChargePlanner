@@ -188,7 +188,7 @@ namespace {
             $simB->now = $now; $simB->values = $values; $simB->fresh = $fresh; $simB->statusTs = $statusTs;
             $io = new SimIO($simB);
             $st = new SimState($stateB);
-            $out = ChargePlannerRegulator::run($io, $st, array());
+            $out = ChargePlannerRegulator::run($io, $st, array('VEILLE_STABLE' => 0));
             $stateB = $st->data;
 
             $cases++;

@@ -106,6 +106,13 @@ class ChargePlannerRegulator {
         $AMP_MAX = isset($P['AMP_MAX']) ? $P['AMP_MAX'] : 32;
         $P_MIN_CHARGE_VE = $AMP_MIN * $U; // 1380 W
 
+        // Amélioration propre au plugin (absente du scénario V4) : veille stable
+        // des bornes Normal en attente. Le scénario alternait 32 A / reste entre
+        // deux voitures pleines à chaque passage, et renvoyait la consigne pour
+        // ±1 A de variation du budget. 0 = comportement exact du scénario.
+        $VEILLE_STABLE = isset($P['VEILLE_STABLE']) ? $P['VEILLE_STABLE'] : 1;
+        $VEILLE_HYST = 3; // A
+
         $MARGE_SECURITE = isset($P['MARGE_SECURITE']) ? $P['MARGE_SECURITE'] : 500;       // Marge de planification sous les limites
         $MARGE_URGENCE = isset($P['MARGE_URGENCE']) ? $P['MARGE_URGENCE'] : 300;        // Mesure reelle > limite - 300 W => urgence
 
@@ -457,9 +464,20 @@ class ChargePlannerRegulator {
             }
 
             // --- 2. Bornes en attente ---
+            if ($VEILLE_STABLE == 1 && $prioritePartage == 1 && count($attenteN) == 2
+                && $wb[$attenteN[1]]['ciblePrec'] > $wb[$attenteN[0]]['ciblePrec']) {
+                // Partage : la borne déjà à la veille la plus haute la garde.
+                $attenteN = array($attenteN[1], $attenteN[0]);
+            }
             foreach ($attenteN as $id) {
                 $wb[$id]['enAttente'] = 1;
                 $a = min($wb[$id]['maxAmp'], floor($budgetRestant / $U));
+                if ($VEILLE_STABLE == 1 && $wb[$id]['enPause'] == 0 && $a >= $AMP_MIN
+                    && $wb[$id]['ciblePrec'] >= $AMP_MIN && $wb[$id]['ciblePrec'] <= $wb[$id]['maxAmp']
+                    && abs($a - $wb[$id]['ciblePrec']) <= $VEILLE_HYST) {
+                    // Petite variation du budget : on garde la veille actuelle.
+                    $a = $wb[$id]['ciblePrec'];
+                }
 
                 if ($wb[$id]['enPause'] == 1) {
                     // Borne en pause (urgence passee, ancienne pause Eco, ...) :

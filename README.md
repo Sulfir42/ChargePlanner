@@ -59,6 +59,7 @@ php tests/engine_test.php   # moteur de décision et calendrier
 php tests/plugin_test.php   # voitures, avec un noyau Jeedom simulé
 php tests/site_test.php     # régulation, bornes, observation / actif
 php tests/regulator_diff_test.php  # portage comparé au scénario d'origine
+php tests/veille_test.php   # veille stable des bornes en attente
 ```
 
 ## Licence
