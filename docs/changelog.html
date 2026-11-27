@@ -17,6 +17,7 @@
 
 <h2>0.3.0 — 27/11/2026 (beta)</h2>
 <ul>
+  <li>Plugin passé en fonctionnement Actif (le scénario « Pilotage Wallbox » est désactivé).</li>
   <li>Veille stable des bornes en attente (voitures pleines ou planifiées en Normal) : la borne qui a la veille la plus haute la garde, et une variation du budget de 3 A ou moins ne renvoie plus de consigne. Fin de l'alternance 32 A / reste toutes les 15 s, et des appels inutiles à l'API Wallbox. Seul écart volontaire avec le scénario d'origine.</li>
 </ul>
 
@@ -38,7 +39,7 @@
 
 <h2>0.2.1 — 08/11/2026 (beta)</h2>
 <ul>
-  <li>Correction : les équipements Borne ne pouvaient pas être créés (nom « Wallbox 01 » déjà pris par le plugin myWallBox dans le même objet), ce qui bloquait toute la régulation. Ils s'appellent désormais « Recharge borne 1 » et « Recharge borne 2 ».</li>
+  <li>Correction : les équipements Borne ne pouvaient pas être créés (nom « Wallbox 01 » déjà pris par le plugin myWallBox dans le même objet), ce qui bloquait toute la régulation. Sur une nouvelle installation, ils s'appellent « Recharge borne 1 » et « Recharge borne 2 » (des équipements déjà créés gardent leur nom).</li>
   <li>Les erreurs du cron sont maintenant écrites dans le log du plugin.</li>
 </ul>
 

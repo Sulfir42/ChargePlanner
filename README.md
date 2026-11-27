@@ -25,6 +25,10 @@ La régulation est un portage fidèle du scénario « Pilotage Wallbox V4.0 »,
 vérifié cycle par cycle contre l'original (`tests/regulator_diff_test.php`).
 Tous ses paramètres sont réglables dans la configuration du plugin.
 
+Seule différence volontaire : la **veille stable**. Deux voitures branchées en
+Normal sans tirer de courant ne s'échangent plus 32 A / reste à chaque cycle, et
+une variation du budget de 3 A ou moins ne renvoie pas de consigne.
+
 ## Fonctions
 
 - **Objectifs** (jusqu'à 4 par voiture) : « vendredi 0h → 50 % », « dimanche

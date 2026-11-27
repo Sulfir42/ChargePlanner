@@ -39,11 +39,20 @@
 </ul>
 
 <h2>Équipements Pilotage et Bornes</h2>
+<p>Créés automatiquement à l'installation (« Pilotage recharge » et une fiche par borne).</p>
 <table>
   <tr><th>Équipement</th><th>Commandes</th></tr>
-  <tr><td>Pilotage</td><td>Priorisation (Désactivée / WB1 / WB2), Surplus, Budget, Autorisation, Urgence, Raison, Fonctionnement</td></tr>
-  <tr><td>Borne 1 / Borne 2</td><td>Mode, Normal, Eco, Consigne (A), Raison</td></tr>
+  <tr><td>Pilotage recharge</td><td>Priorisation (Désactivée / WB1 / WB2), Surplus solaire, Puissance dispo compteur, Autorisation, Urgence, Raison, Fonctionnement (Observation / Actif), Concordance et Écarts avec le scénario (observation)</td></tr>
+  <tr><td>Borne 1 / Borne 2</td><td>Mode, Normal, Eco, Consigne (A), Raison, Consigne scénario (observation)</td></tr>
 </table>
+
+<h2>Régulation</h2>
+<p>La régulation reprend le scénario « Pilotage Wallbox » V4.0 (surplus solaire en Eco, limite du compteur, priorisation, sécurités), vérifiée cycle par cycle contre l'original. Elle tourne à chaque mise à jour de la mesure de déclenchement (10 s minimum entre deux cycles).</p>
+<p><strong>Seule différence volontaire : la veille stable.</strong> Quand les deux voitures sont branchées en Normal sans tirer de courant (pleines ou en attente d'une heure programmée), la borne qui a déjà la veille la plus haute la garde, et une variation du budget de 3 A ou moins ne renvoie pas de nouvelle consigne. Le scénario d'origine faisait alterner 32 A et le reste entre les deux bornes à chaque passage, avec un appel à l'API Wallbox toutes les 15 s.</p>
+<p><strong>En observation</strong>, le plugin compare chaque consigne qu'il aurait envoyée à celle du scénario de référence. Le résultat est historisé (« Concordance avec le scénario », « Écarts avec le scénario », « Consigne scénario ») ; le log ne garde que les écarts de plus de 2 A et un bilan par heure et par jour.</p>
+
+<h2>Tuile « Bornes de recharge »</h2>
+<p>La tuile du design (bloc texte) affiche par borne : état et puissance Wallbox, mode Normal / Eco (cliquable), verrouillage, session, raison du pilotage, et la voiture du jour avec son prochain objectif, l'heure de départ prévue et un bouton <strong>Boost</strong> (prochain jour creux, maintenant, annuler). Pour ajouter une voiture, ajouter une entrée dans la liste <code>CARS</code> du script avec les ids de ses commandes.</p>
 
 <h2>2. Ajouter une voiture</h2>
 <ul>
