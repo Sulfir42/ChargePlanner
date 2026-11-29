@@ -207,6 +207,13 @@ $pil->setCache('reg_last_end', 0);
 ChargePlannerSite::regulate();
 check('En actif, les virtuels ne sont plus recopiés', $b2->cmdValue('mode') === 'Eco');
 
+echo "Coupure manuelle\n";
+$pil->execute(array('action' => 'cut_on'));
+check('Coupure programmée', (int) ($GLOBALS['CONFIG']['cut_from'] ?? 0) > 0 && (int) $GLOBALS['CONFIG']['cut_until'] > (int) $GLOBALS['CONFIG']['cut_from']);
+check('État de coupure publié', strpos((string) $pil->cmdValue('coupure'), 'Aucune') === false, (string) $pil->cmdValue('coupure'));
+$pil->execute(array('action' => 'cut_off'));
+check('Coupure annulée', (int) $GLOBALS['CONFIG']['cut_from'] === 0 && $pil->cmdValue('coupure') === 'Aucune');
+
 echo "Retour en observation\n";
 $GLOBALS['CONFIG']['fonctionnement'] = 'observation';
 ChargePlanner::postConfig_fonctionnement('observation');

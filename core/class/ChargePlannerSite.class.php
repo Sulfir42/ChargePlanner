@@ -244,6 +244,9 @@ class ChargePlannerSite {
                 array('fonctionnement', __('Fonctionnement', __FILE__), 'info', 'string', '', 1, 0),
                 array('concordance', __('Concordance avec le scénario', __FILE__), 'info', 'numeric', '%', 0, 1),
                 array('ecarts', __('Écarts avec le scénario', __FILE__), 'info', 'numeric', '', 0, 1),
+                array('coupure', __('Coupure des charges', __FILE__), 'info', 'string', '', 1, 0),
+                array('cut_on', __('Couper à la fin du jour creux', __FILE__), 'action', 'other', '', 1, 0),
+                array('cut_off', __('Annuler la coupure', __FILE__), 'action', 'other', '', 1, 0),
             );
         }
         return array();

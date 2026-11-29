@@ -167,6 +167,9 @@ class ChargePlanner extends eqLogic {
                 ChargePlannerSite::regulate(true);
             }
             self::handleAnswers(time());
+            if (is_object($pilotage)) {
+                $pilotage->checkAndUpdateCmd('coupure', self::cutText(time()));
+            }
         } catch (Throwable $e) {
             log::add('ChargePlanner', 'error', 'Cron : ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
         }
@@ -304,6 +307,20 @@ class ChargePlanner extends eqLogic {
             return;
         }
         if ($type === 'pilotage') {
+            if ($action === 'cut_on' || $action === 'cut_off') {
+                if ($action === 'cut_on') {
+                    self::scheduleCut($now);
+                } else {
+                    self::cancelCut();
+                }
+                $this->checkAndUpdateCmd('coupure', self::cutText($now));
+                foreach (eqLogic::byType('ChargePlanner', true) as $eq) {
+                    if ($eq->getPlannerType() === 'vehicule') {
+                        $eq->evaluate();
+                    }
+                }
+                return;
+            }
             $map = array('prio_wb1' => 'WB1', 'prio_wb2' => 'WB2', 'prio_off' => 'Désactivée');
             if (isset($map[$action])) {
                 $this->checkAndUpdateCmd('priorite', $map[$action]);
@@ -517,12 +534,50 @@ class ChargePlanner extends eqLogic {
             scenario::removeData(self::ASK_KEY);
             $cmd->setCache('ask::variable', self::ASK_KEY);
             $cmd->setCache('ask::endtime', (int) $until);
+            // Indispensable : le noyau n'accepte une réponse que si elle fait
+            // partie de cette liste (cmd::askResponse).
+            $cmd->setCache('ask::answer', array_values($answers));
             $options['answer'] = $answers;
             $options['timeout'] = (int) $until - time();
             $options['variable'] = self::ASK_KEY;
         }
         $cmd->execCmd($options);
         return true;
+    }
+
+    /**
+     * Coupe les charges à la fin du jour creux en cours (ou tout de suite un jour
+     * plein) jusqu'au prochain jour creux.
+     */
+    public static function scheduleCut($now) {
+        $calendar = self::buildCalendar();
+        $engine = new ChargePlannerEngine($calendar);
+        $from = $calendar->isOffPeakDay($now) ? $engine->offPeakRunEnd($now) : $now;
+        $until = (int) $calendar->nextOffPeakStart($from + 60, '00:00');
+        config::save('cut_from', $from, 'ChargePlanner');
+        config::save('cut_until', $until, 'ChargePlanner');
+        config::save('cut_applied', 0, 'ChargePlanner');
+        log::add('ChargePlanner', 'info', 'Coupure programmée : ' . date('d/m H:i', $from) . ' → ' . date('d/m H:i', $until));
+        return array($from, $until);
+    }
+
+    public static function cancelCut() {
+        config::save('cut_from', 0, 'ChargePlanner');
+        config::save('cut_until', 0, 'ChargePlanner');
+        log::add('ChargePlanner', 'info', 'Coupure annulée');
+    }
+
+    /** Texte de l'état de coupure pour la commande info. */
+    public static function cutText($now) {
+        $from = (int) self::globalConfig('cut_from', 0);
+        $until = (int) self::globalConfig('cut_until', 0);
+        if ($from === 0 || $now >= $until) {
+            return __('Aucune', __FILE__);
+        }
+        if ($now < $from) {
+            return __('Prévue', __FILE__) . ' ' . ChargePlannerFormat::when($from, $now) . ' → ' . ChargePlannerFormat::when($until, $now);
+        }
+        return __('En cours jusqu\'à', __FILE__) . ' ' . ChargePlannerFormat::when($until, $now);
     }
 
     /** Traite une réponse reçue (appelé chaque minute) et les échéances qui en découlent. */
@@ -568,10 +623,8 @@ class ChargePlanner extends eqLogic {
                 self::notify('✅ ' . $answer . ' jusqu\'à ' . ChargePlannerFormat::when($runEnd, $now) . ', puis retour au partage.');
             }
         } elseif ($action === 'cut') {
-            $next = self::buildCalendar()->nextOffPeakStart($runEnd + 60, '00:00');
-            config::save('cut_from', $runEnd, 'ChargePlanner');
-            config::save('cut_until', (int) $next, 'ChargePlanner');
-            self::notify('✅ Les charges s\'arrêteront ' . ChargePlannerFormat::when($runEnd, $now)
+            list($from, $next) = self::scheduleCut($now);
+            self::notify('✅ Les charges s\'arrêteront ' . ChargePlannerFormat::when($from, $now)
                 . ' et reprendront ' . ChargePlannerFormat::when((int) $next, $now) . ' (prochain jour creux).');
         }
     }

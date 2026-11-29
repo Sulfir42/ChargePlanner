@@ -218,6 +218,7 @@ check('Alerte envoyée : manque estimé à minuit', count($GLOBALS['SENT']) === 
 $ans = $GLOBALS['SENT'][0]['answer'] ?? array();
 check('Choix proposés', in_array('Priorité eq', $ans) && in_array('Couper à lun. 0h00', $ans) && in_array('Laisser faire', $ans), implode(' / ', $ans));
 check('Réponse attendue sur la variable du plugin', $n->cache['ask::variable'] === 'chargeplanner_reponse');
+check('Réponses acceptées enregistrées (sinon le noyau les ignore)', ($n->cache['ask::answer'] ?? null) === $ans);
 $eq->at('2026-11-29 19:30');
 check('Une seule alerte par jour creux', count($GLOBALS['SENT']) === 1);
 scenario::$data['chargeplanner_reponse'] = 'Couper à lun. 0h00';
