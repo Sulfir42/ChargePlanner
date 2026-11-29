@@ -112,6 +112,11 @@ class ChargePlannerRegulator {
         // ±1 A de variation du budget. 0 = comportement exact du scénario.
         $VEILLE_STABLE = isset($P['VEILLE_STABLE']) ? $P['VEILLE_STABLE'] : 1;
         $VEILLE_HYST = 3; // A
+        // Amélioration propre au plugin : en partage (priorisation désactivée),
+        // une borne Normal mise en pause faute de budget redevient demandeuse et
+        // partage avec la borne qui charge, au lieu d'attendre qu'elle ait fini.
+        // 0 = comportement exact du scénario.
+        $PARTAGE_PAUSE = isset($P['PARTAGE_PAUSE']) ? $P['PARTAGE_PAUSE'] : 1;
 
         $MARGE_SECURITE = isset($P['MARGE_SECURITE']) ? $P['MARGE_SECURITE'] : 500;       // Marge de planification sous les limites
         $MARGE_URGENCE = isset($P['MARGE_URGENCE']) ? $P['MARGE_URGENCE'] : 300;        // Mesure reelle > limite - 300 W => urgence
@@ -417,6 +422,22 @@ class ChargePlannerRegulator {
                     $actifsN[] = $id;
                 } else {
                     $attenteN[] = $id;
+                }
+            }
+
+            if ($PARTAGE_PAUSE == 1 && $prioritePartage == 1 && $modeMixte == 0 && count($actifsN) == 1
+                && floor($budgetRestant / $U) >= 2 * $AMP_MIN + 1) {
+                // (seulement si le budget permet aux deux de charger : sinon on
+                // ne coupe pas la borne qui charge pour en relancer une autre)
+                foreach ($attenteN as $n => $id) {
+                    if ($wb[$id]['enPause'] == 1) {
+                        // Ordre conservé (la borne qui charge d'abord) : elle garde
+                        // l'arrondi, l'autre reprend avec la moitié du budget.
+                        $actifsN[] = $id;
+                        unset($attenteN[$n]);
+                        $attenteN = array_values($attenteN);
+                        break;
+                    }
                 }
             }
 

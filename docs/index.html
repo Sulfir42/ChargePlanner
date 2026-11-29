@@ -48,7 +48,8 @@
 
 <h2>Régulation</h2>
 <p>La régulation reprend le scénario « Pilotage Wallbox » V4.0 (surplus solaire en Eco, limite du compteur, priorisation, sécurités), vérifiée cycle par cycle contre l'original. Elle tourne à chaque mise à jour de la mesure de déclenchement (10 s minimum entre deux cycles).</p>
-<p><strong>Seule différence volontaire : la veille stable.</strong> Quand les deux voitures sont branchées en Normal sans tirer de courant (pleines ou en attente d'une heure programmée), la borne qui a déjà la veille la plus haute la garde, et une variation du budget de 3 A ou moins ne renvoie pas de nouvelle consigne. Le scénario d'origine faisait alterner 32 A et le reste entre les deux bornes à chaque passage, avec un appel à l'API Wallbox toutes les 15 s.</p>
+<p><strong>Différence volontaire n° 1 : la veille stable.</strong> Quand les deux voitures sont branchées en Normal sans tirer de courant (pleines ou en attente d'une heure programmée), la borne qui a déjà la veille la plus haute la garde, et une variation du budget de 3 A ou moins ne renvoie pas de nouvelle consigne. Le scénario d'origine faisait alterner 32 A et le reste entre les deux bornes à chaque passage, avec un appel à l'API Wallbox toutes les 15 s.</p>
+<p><strong>Différence volontaire n° 2 : partage avec une borne en pause.</strong> Priorisation désactivée, si une borne Normal est en pause faute de budget alors que l'autre charge, elle repart et les deux se partagent le budget (dès 13 A disponibles), au lieu d'attendre la fin de l'autre charge. Avec une priorisation WB1 ou WB2, la borne prioritaire garde tout.</p>
 <p><strong>En observation</strong>, le plugin compare chaque consigne qu'il aurait envoyée à celle du scénario de référence. Le résultat est historisé (« Concordance avec le scénario », « Écarts avec le scénario », « Consigne scénario ») ; le log ne garde que les écarts de plus de 2 A et un bilan par heure et par jour.</p>
 
 <h2>Tuile « Bornes de recharge »</h2>
