@@ -207,6 +207,28 @@ foreach (scenario::all() as $sc) {
         <input type="time" class="configKey form-control" data-l1key="boost_time">
       </div>
     </div>
+
+    <legend><i class="fas fa-sun"></i> {{Départ anticipé en jour creux}}</legend>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Démarrer dès que le solaire ne peut plus aider}}
+        <sup><i class="fas fa-question-circle tooltips" title="{{En jour creux, le prix est le même toute la journée : une charge prévue plus tard dans la période creuse démarre dès qu'aucun créneau solaire utile n'est attendu avant son départ (après le coucher du soleil, ou journée grise). Moins de risque de finir en heures pleines si la puissance réelle est plus faible que prévu.}}"></i></sup>
+      </label>
+      <div class="col-md-4">
+        <label class="checkbox-inline"><input type="checkbox" class="configKey" data-l1key="early_start">{{Activé}}</label>
+      </div>
+    </div>
+    <?php
+    cpNumberRow('solar_margin_min', '{{Solaire utile : marge après le lever / avant le coucher}}', '60', 'min');
+    cpNumberRow('pv_min_w', '{{Journée grise : production en dessous de}}', '300', 'W', '{{Après le midi solaire, si la production reste sous ce seuil pendant 30 min, la journée est considérée perdue pour le solaire. 0 = désactivé.}}');
+    cpNumberRow('latitude', '{{Latitude}}', (string) config::byKey('info::latitude', 'core', '49.2'), '°', '{{Vide : celle de la configuration Jeedom.}}');
+    cpNumberRow('longitude', '{{Longitude}}', (string) config::byKey('info::longitude', 'core', '-0.24'), '°');
+    ?>
+
+    <legend><i class="fab fa-telegram-plane"></i> {{Alertes}}</legend>
+    <?php
+    cpCmdRow('notify_cmd', '{{Commande de message (Telegram…)}}', 'action', '{{Si une charge forcée pour un objectif ne sera pas terminée à la fin du jour creux, un message est envoyé avec des choix : prioriser une voiture, couper les charges à la fin du jour creux, ou laisser faire. Vide = pas d\'alerte.}}');
+    cpNumberRow('notify_min_kwh', '{{Alerter à partir d\'un manque de}}', '2', 'kWh');
+    ?>
   </fieldset>
 </form>
 <script>

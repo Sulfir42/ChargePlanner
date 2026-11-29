@@ -39,6 +39,10 @@ une variation du budget de 3 A ou moins ne renvoie pas de consigne.
   juste assez tôt. Entre-temps, le solaire travaille.
 - **Préférence jours creux** : s'il faut compléter avant une échéance précédée
   d'un jour plein, la charge est placée sur le dernier jour creux.
+- **Départ anticipé en jour creux** : dès que le solaire ne peut plus aider,
+  la charge prévue plus tard dans la période creuse démarre tout de suite.
+- **Alertes Telegram** avec choix (prioriser une voiture, couper à la fin du
+  jour creux, laisser faire) si une charge ne finira pas en jour creux.
 - **Boost** ponctuel : « prochain jour creux » (démarre à 0h05 par défaut) ou
   « immédiat ». Il s'arrête tout seul quand la charge est finie ou que la
   voiture est débranchée, et la borne revient à son mode d'origine.

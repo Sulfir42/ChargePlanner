@@ -51,6 +51,13 @@ class cmd {
     public function setConfiguration($k, $v) { $this->configuration[$k] = $v; }
     public function save() {}
     public function getEqLogic() { return $this->eqLogic; }
+    public $cache = array(); public $lastOptions = null;
+    public function setCache($k, $v = null) { $this->cache[$k] = $v; }
+}
+class scenario {
+    public static $data = array();
+    public static function getData($k) { return self::$data[$k] ?? ''; }
+    public static function removeData($k) { unset(self::$data[$k]); }
 }
 class eqLogic {
     public $conf = array(); public $cache = array(); public $cmds = array(); public $infos = array();
@@ -184,6 +191,47 @@ echo "Voiture non branchée\n";
 $status->value = 161;
 $eq->at('2026-11-22 20:05');
 check('Non branchée : pas d\'action, message', $mode->value === 'Eco' && strpos($eq->infos['reason'], 'non branchée') !== false, $eq->infos['reason']);
+
+echo "Départ anticipé et alerte Telegram (dimanche 29/11, objectif lundi 7h00 100 %)\n";
+$notify = mkcmd(30, '#[Tel][Romain][Message]#', 'action');
+$notify->onExec = null;
+$sent = array();
+class NotifyCmd extends cmd { public function execCmd($o = array()) { $GLOBALS['SENT'][] = $o; } }
+$n = new NotifyCmd(); $n->id = 31; $n->human = '#[Tel][Romain][Msg]#'; $n->type = 'action'; $GLOBALS['CMDS'][31] = $n;
+$GLOBALS['SENT'] = array();
+$GLOBALS['CONFIG']['notify_cmd'] = '#[Tel][Romain][Msg]#';
+$GLOBALS['CONFIG']['borne1_pince'] = '#[M][WB1][Pince]#';
+$pince = mkcmd(15, '#[M][WB1][Pince]#', 'info', 0);
+$decisionCmd = new cmd(); $eq->cmds['decision'] = $decisionCmd;
+$eq->conf['obj1_day'] = 1; $eq->conf['obj1_time'] = '07:00'; $eq->conf['capacity_kwh'] = 50;
+$soc->value = 44; $soc->date = '2026-11-29 12:00:00'; $status->value = 182; $energy->value = 0; $mode->value = 'Eco';
+$eq->cache['latched'] = 0; $eq->cache['owned'] = 0;
+$eq->at('2026-11-29 14:00');
+check('14h, soleil : Eco en attendant', $mode->value === 'Eco', $eq->infos['reason']);
+$eq->at('2026-11-29 17:00');
+check('17h, nuit : départ anticipé', $mode->value === 'Normal' && strpos($eq->infos['reason'], 'anticipé') !== false, $eq->infos['reason']);
+$status->value = 194; $pince->value = 4000; $energy->value = 1;
+$eq->at('2026-11-29 17:05');
+check('Pas d\'alerte avant 10 min de charge', count($GLOBALS['SENT']) === 0);
+$eq->at('2026-11-29 19:15');
+check('Alerte envoyée : manque estimé à minuit', count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0]['message'], 'manquera') !== false, $GLOBALS['SENT'][0]['message'] ?? '');
+$ans = $GLOBALS['SENT'][0]['answer'] ?? array();
+check('Choix proposés', in_array('Priorité eq', $ans) && in_array('Couper à lun. 0h00', $ans) && in_array('Laisser faire', $ans), implode(' / ', $ans));
+check('Réponse attendue sur la variable du plugin', $n->cache['ask::variable'] === 'chargeplanner_reponse');
+$eq->at('2026-11-29 19:30');
+check('Une seule alerte par jour creux', count($GLOBALS['SENT']) === 1);
+scenario::$data['chargeplanner_reponse'] = 'Couper à lun. 0h00';
+ChargePlanner::handleAnswers(strtotime('2026-11-29 19:31'));
+check('Coupure programmée de lundi 0h à mercredi', (int) $GLOBALS['CONFIG']['cut_from'] === strtotime('2026-11-30 00:00') && (int) $GLOBALS['CONFIG']['cut_until'] === strtotime('2026-12-02 00:00'));
+check('Confirmation envoyée', count($GLOBALS['SENT']) === 2 && strpos($GLOBALS['SENT'][1]['message'], 'reprendront') !== false, $GLOBALS['SENT'][1]['message'] ?? '');
+$eq->at('2026-11-29 23:50');
+check('Avant minuit : toujours Normal', $mode->value === 'Normal');
+$eq->at('2026-11-30 00:05');
+check('Après minuit : charge coupée', $mode->value === 'Eco' && strpos($eq->infos['reason'], 'coupée') !== false, $eq->infos['reason']);
+$eq->at('2026-11-30 03:00');
+check('3h (le plan voudrait charger) : reste coupée', $mode->value === 'Eco', $eq->infos['reason']);
+$eq->at('2026-12-02 00:05');
+check('Mercredi 0h05 : la coupure est levée', strpos($eq->infos['reason'], 'coupée') === false, $eq->infos['reason']);
 
 echo "\n" . ($failures === 0 ? 'Tous les tests passent.' : $failures . ' échec(s).') . "\n";
 exit($failures === 0 ? 0 : 1);

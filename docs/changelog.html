@@ -15,6 +15,12 @@
 <h1>ChargePlanner — changelog</h1>
 <p><a href="index.html">← Documentation</a></p>
 
+<h2>0.4.0 — 29/11/2026 (beta)</h2>
+<ul>
+  <li><strong>Départ anticipé en jour creux</strong> : le prix y est le même toute la journée, donc une charge prévue plus tard dans la période creuse démarre dès que le solaire ne peut plus aider (après le coucher du soleil, ou journée grise). Fini les charges qui débordent en heures pleines parce que la puissance réelle (deux voitures, chauffage, eau chaude) était plus faible que prévu. Lever et coucher du soleil calculés pour la maison ; marge, seuil de « journée grise » et option réglables.</li>
+  <li><strong>Alertes Telegram avec choix</strong> : si une charge forcée pour un objectif ne sera pas finie à la fin du jour creux au rythme mesuré, un message indique le manque estimé et propose : prioriser une voiture (jusqu'à la fin du jour creux, puis retour au partage), couper les charges à la fin du jour creux (reprise au jour creux suivant), ou laisser faire. Une alerte par voiture et par jour creux.</li>
+</ul>
+
 <h2>0.3.1 — 29/11/2026 (beta)</h2>
 <ul>
   <li>Partage des bornes avec une borne en pause : en priorisation désactivée, une borne Normal mise en pause faute de budget repart en partageant avec celle qui charge (ex. Tesla 32 A seule → Tesla 18 A + E208 18 A), au lieu d'attendre la fin de l'autre charge. La borne qui charge n'est jamais coupée pour ça : il faut au moins 13 A disponibles. Une priorisation WB1 ou WB2 choisie reste respectée.</li>

@@ -57,6 +57,21 @@ class ChargePlannerEngine {
      * @return array deadline, need_kwh, duration, slots (timestamps choisis),
      *               start, normal_now, offpeak_plan, late
      */
+    /** Fin de la période creuse contenant $now (minuit du dernier jour creux consécutif). */
+    public function offPeakRunEnd($now) {
+        if (!$this->calendar->isOffPeakDay($now)) {
+            return $now;
+        }
+        $day = mktime(0, 0, 0, (int) date('n', $now), (int) date('j', $now), (int) date('Y', $now));
+        for ($i = 1; $i <= 15; $i++) {
+            $next = mktime(0, 0, 0, (int) date('n', $day), (int) date('j', $day) + $i, (int) date('Y', $day));
+            if (!$this->calendar->isOffPeakDay($next)) {
+                return $next;
+            }
+        }
+        return $now + 15 * 86400;
+    }
+
     public function planObjective(array $p, array $objective) {
         $now = (int) $p['now'];
         $deadline = self::nextDeadline($now, $objective['day'], $objective['time']);
@@ -71,6 +86,7 @@ class ChargePlannerEngine {
             'normal_now' => false,
             'offpeak_plan' => false,
             'late' => false,
+            'early' => false,
         );
         if ($need <= 0) {
             return $result;
@@ -114,6 +130,20 @@ class ChargePlannerEngine {
         }
 
         $inPlan = in_array($first, $chosen, true);
+
+        // Départ anticipé en jour creux : le prix est le même toute la journée,
+        // attendre ne sert qu'à laisser le solaire travailler. Si le plan charge
+        // dans la période creuse en cours et qu'aucun créneau solaire utile n'est
+        // attendu d'ici le départ prévu, on démarre tout de suite (moins de risque
+        // de déborder en heures pleines si la puissance réelle est plus faible).
+        if (!$inPlan && !empty($p['early_start']) && $result['offpeak_plan'] && $result['start'] !== null
+            && $result['start'] > $now && $this->calendar->isOffPeakDay($now)
+            && isset($p['next_solar']) && (int) $p['next_solar'] > $now
+            && (int) $p['next_solar'] >= $result['start']
+            && $this->offPeakRunEnd($now) > $result['start']) {
+            $result['early'] = true;
+            $inPlan = true;
+        }
         // Verrou : une fois la charge lancée pour cet objectif, on ne la coupe
         // pas à chaque mise à jour du % (qui arrive par à-coups), sauf pour
         // éviter de charger en heure pleine quand le plan vise les heures creuses.
@@ -127,7 +157,9 @@ class ChargePlannerEngine {
      * Décision globale pour une voiture.
      *
      * @param array $p now, soc, capacity_kwh, efficiency, power_w, margin_min,
-     *                 prefer_offpeak, latched, objectives[], boost_start (ts|null)
+     *                 prefer_offpeak, latched, objectives[], boost_start (ts|null),
+     *                 early_start (bool), next_solar (ts : prochain moment où le
+     *                 solaire peut aider ; maintenant s'il aide déjà)
      * @return array mode (Normal|Eco), source (boost|objective|none), reason,
      *               objective_text, start, start_text, need_kwh
      */
@@ -141,6 +173,7 @@ class ChargePlannerEngine {
             'start' => null,
             'start_text' => '',
             'need_kwh' => 0.0,
+            'deadline' => null,
         );
 
         // 1. Boost : prioritaire sur tout le reste.
@@ -195,6 +228,7 @@ class ChargePlannerEngine {
         }
         $out['objective_text'] = ChargePlannerFormat::when($shown['deadline'], $now) . ' → ' . round($shown['target']) . ' %';
         $out['need_kwh'] = round($shown['need_kwh'], 1);
+        $out['deadline'] = $shown['deadline'];
 
         $driving = null;
         foreach ($plans as $plan) {
@@ -212,10 +246,17 @@ class ChargePlannerEngine {
             $out['mode'] = 'Normal';
             $out['source'] = 'objective';
             $out['start'] = $driving['start'];
+            $out['deadline'] = $driving['deadline'];
+            $out['need_kwh'] = round($driving['need_kwh'], 1);
             $label = ChargePlannerFormat::when($driving['deadline'], $now) . ' ' . round($driving['target']) . ' %';
-            $out['reason'] = $driving['late']
-                ? 'Objectif ' . $label . ' : en retard, charge immédiate'
-                : 'Objectif ' . $label . ' : charge en cours (' . round($driving['need_kwh'], 1) . ' kWh restants)';
+            if ($driving['late']) {
+                $out['reason'] = 'Objectif ' . $label . ' : en retard, charge immédiate';
+            } elseif (!empty($driving['early'])) {
+                $out['reason'] = 'Objectif ' . $label . ' : départ anticipé en jour creux, plus de solaire attendu ('
+                    . round($driving['need_kwh'], 1) . ' kWh restants)';
+            } else {
+                $out['reason'] = 'Objectif ' . $label . ' : charge en cours (' . round($driving['need_kwh'], 1) . ' kWh restants)';
+            }
             $out['start_text'] = 'en cours';
             return $out;
         }

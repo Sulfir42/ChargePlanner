@@ -68,6 +68,9 @@
 <p>Exemple : batterie de 52 kWh à 50 %, objectif 100 % dimanche 22h → il manque 26 kWh, soit environ 28,9 kWh tirés du réseau, 4 h de charge à 7,2 kW + 30 min de marge → départ vers 17h15. Si le solaire a déjà amené la voiture à 80 % dans l'après-midi, le départ glisse à 19h45.</p>
 <p><strong>Compléter de préférence en jour creux</strong> : si un jour plein précède l'échéance (ex. jeudi avant un objectif vendredi 0h), la charge manquante est placée sur le dernier jour creux (mercredi soir). S'il ne reste pas assez d'heures creuses, le complément se fait au plus tard en heure pleine.</p>
 
+<p><strong>Départ anticipé en jour creux</strong> (option, activée par défaut) : en jour creux le prix est le même toute la journée. Attendre l'heure de départ calculée ne sert donc qu'à laisser le solaire travailler. Dès qu'aucun créneau solaire utile n'est attendu avant ce départ (après le coucher du soleil moins une marge, ou si la production reste faible l'après-midi), la charge démarre tout de suite. Utile quand la puissance réelle est plus faible que prévu (deux voitures, chauffage, eau chaude).</p>
+<p><strong>Alertes</strong> : avec une commande de message (Telegram) configurée, si une charge forcée pour un objectif ne sera pas terminée à la fin du jour creux au rythme mesuré par la pince, le plugin prévient et propose de répondre : « Priorité &lt;voiture&gt; » (jusqu'à la fin du jour creux), « Couper à … » (les charges s'arrêtent à la fin du jour creux et reprennent au suivant) ou « Laisser faire ».</p>
+
 <h2>4. Boost</h2>
 <ul>
   <li><strong>Boost (prochain jour creux)</strong> : démarre au prochain jour creux à l'heure configurée (0h05), ou tout de suite si on est déjà un jour creux.</li>

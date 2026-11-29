@@ -137,5 +137,35 @@ $p['now'] = ts('2026-03-29 01:00');
 $d = $engine->decide($p);
 check('Départ calculé le jour du changement d\'heure', $d['start'] === ts('2026-03-29 17:15'), date('Y-m-d H:i', (int) $d['start']));
 
+echo "Départ anticipé en jour creux (cas du dimanche 29/11 : lundi 7h → 100 %)\n";
+$p = $base + array('objectives' => array(array('enabled' => 1, 'day' => 1, 'time' => '07:00', 'target' => 100)));
+$p['soc'] = 44; $p['capacity_kwh'] = 50; $p['early_start'] = true;
+$p['now'] = ts('2026-11-29 14:00');
+$p['next_solar'] = ts('2026-11-29 14:00');      // le soleil peut encore aider
+$d = $engine->decide($p);
+check('14h, solaire utile : Eco', $d['mode'] === 'Eco', $d['reason']);
+$p['now'] = ts('2026-11-29 16:30');
+$p['next_solar'] = ts('2026-11-30 10:00');      // plus de solaire avant demain
+$d = $engine->decide($p);
+check('16h30, plus de solaire : Normal anticipé', $d['mode'] === 'Normal' && strpos($d['reason'], 'anticipé') !== false, $d['reason']);
+$p['early_start'] = false;
+$d = $engine->decide($p);
+check('Option désactivée : Eco jusqu\'au départ calculé', $d['mode'] === 'Eco', $d['reason']);
+$p['early_start'] = true;
+$p['now'] = ts('2026-11-28 20:00');            // samedi soir, la charge est prévue dimanche
+$p['next_solar'] = ts('2026-11-29 10:00');      // dimanche le soleil peut aider avant
+$d = $engine->decide($p);
+check('Samedi soir : on attend le solaire de dimanche', $d['mode'] === 'Eco', $d['reason']);
+$p['now'] = ts('2026-11-26 20:00');            // jeudi : jour plein
+$p['next_solar'] = ts('2026-11-27 10:00');
+$d = $engine->decide($p);
+check('Jour plein : pas de départ anticipé', $d['mode'] === 'Eco', $d['reason']);
+$p = $base + array('objectives' => array(array('enabled' => 1, 'day' => 5, 'time' => '00:00', 'target' => 80)));
+$p['soc'] = 50; $p['early_start'] = true;
+$p['now'] = ts('2026-11-25 19:00');            // mercredi soir, objectif vendredi 0h
+$p['next_solar'] = ts('2026-11-26 10:00');
+$d = $engine->decide($p);
+check('Mercredi soir, objectif vendredi : Normal anticipé (dernier jour creux)', $d['mode'] === 'Normal', $d['reason']);
+
 echo "\n" . ($failures === 0 ? 'Tous les tests passent.' : $failures . ' échec(s).') . "\n";
 exit($failures === 0 ? 0 : 1);

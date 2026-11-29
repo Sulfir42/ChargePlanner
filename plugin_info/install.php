@@ -42,6 +42,12 @@ function ChargePlanner_defaults() {
         $defaults['borne' . $i . '_energy'] = '#[Maison][' . $wb . '][Énergie consommée]#';
         $defaults['borne' . $i . '_pmax'] = 7400;
     }
+    // Départ anticipé en jour creux et alertes (0.4)
+    $defaults['early_start'] = 1;
+    $defaults['solar_margin_min'] = 60;
+    $defaults['pv_min_w'] = 300;
+    $defaults['notify_min_kwh'] = 2;
+    $defaults['notify_cmd'] = '#[Maison][Telegram][Sulfir42 - 5544955489]#';
     for ($d = 1; $d <= 7; $d++) {
         $defaults['offpeak_day_' . $d] = in_array($d, array(3, 6, 7), true) ? 1 : 0;
     }

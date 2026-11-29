@@ -25,6 +25,7 @@ if (!class_exists('eqLogic')) {
 }
 require_once __DIR__ . '/ChargePlannerCalendar.class.php';
 require_once __DIR__ . '/ChargePlannerEngine.class.php';
+require_once __DIR__ . '/ChargePlannerSolar.class.php';
 require_once __DIR__ . '/ChargePlannerSite.class.php';
 
 class ChargePlanner extends eqLogic {
@@ -165,6 +166,7 @@ class ChargePlanner extends eqLogic {
             if (is_object($pilotage) && time() - (int) $pilotage->getCache('reg_last_end', 0) > 55) {
                 ChargePlannerSite::regulate(true);
             }
+            self::handleAnswers(time());
         } catch (Throwable $e) {
             log::add('ChargePlanner', 'error', 'Cron : ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
         }
@@ -413,6 +415,168 @@ class ChargePlanner extends eqLogic {
     }
 
     /* ------------------------------------------------------------------ */
+    /* Solaire, coupure et alertes                                         */
+    /* ------------------------------------------------------------------ */
+
+    /** Prochain moment où le solaire peut aider la charge (maintenant s'il aide déjà). */
+    private function nextSolar($now) {
+        $lat = (float) self::globalConfig('latitude', config::byKey('info::latitude', 'core', 49.2));
+        $lon = (float) self::globalConfig('longitude', config::byKey('info::longitude', 'core', -0.24));
+        $margin = max(0, (int) self::globalConfig('solar_margin_min', 60));
+        $pvMin = (float) self::globalConfig('pv_min_w', 300);
+        $weak = false;
+        if ($pvMin > 0) {
+            $pv = self::readCmdValue(self::globalConfig('prod_pv', ''));
+            if (is_numeric($pv) && (float) $pv < $pvMin) {
+                $since = (int) $this->getCache('pv_weak_since', 0);
+                if ($since === 0) {
+                    $since = $now;
+                    $this->setCache('pv_weak_since', $now);
+                }
+                $weak = ($now - $since) >= 1800;
+            } else {
+                $this->setCache('pv_weak_since', 0);
+            }
+        }
+        return ChargePlannerSolar::nextUseful($now, $lat, $lon, $margin, $weak);
+    }
+
+    /** Fin de la coupure demandée depuis Telegram (0 si aucune coupure en cours). */
+    public static function cutUntil($now) {
+        $from = (int) self::globalConfig('cut_from', 0);
+        $until = (int) self::globalConfig('cut_until', 0);
+        return ($from > 0 && $now >= $from && $now < $until) ? $until : 0;
+    }
+
+    /**
+     * Charge forcée pour un objectif : si, au rythme mesuré, elle ne sera pas
+     * finie à la fin du jour creux, prévient (une fois par période creuse) et
+     * propose des choix (Telegram).
+     */
+    private function checkShortfall(array $decision, $now, $calendar, $engine) {
+        if (trim((string) self::globalConfig('notify_cmd', '')) === '' || !$calendar->isOffPeakDay($now)) {
+            return;
+        }
+        $runEnd = $engine->offPeakRunEnd($now);
+        if (empty($decision['deadline']) || (int) $decision['deadline'] <= $runEnd) {
+            return; // l'échéance tombe dans le jour creux : pas de surcoût possible
+        }
+        if ($now - (int) $this->getCache('normal_since', $now) < 600) {
+            return; // laisser la charge (et le partage) se stabiliser
+        }
+        if ((int) $this->getCache('alert_period', 0) === $runEnd) {
+            return; // déjà prévenu pour cette période creuse
+        }
+        $power = self::readCmdValue($this->borneCmd('pince'));
+        $kw = is_numeric($power) ? max(0, (float) $power) / 1000 : 0;
+        $possible = $kw * ($runEnd - $now) / 3600;
+        $missing = round((float) $decision['need_kwh'] - $possible, 1);
+        if ($missing < (float) self::globalConfig('notify_min_kwh', 2)) {
+            return;
+        }
+        $this->setCache('alert_period', $runEnd);
+
+        $end = $kw > 0.3 ? $now + (int) ((float) $decision['need_kwh'] / $kw * 3600) : null;
+        $message = '⚡ ' . $this->getName() . ' : ' . ($kw > 0.3 ? 'charge à ' . str_replace('.', ',', (string) round($kw, 1)) . ' kW' : 'ne charge pas')
+            . '. À ce rythme, il manquera environ ' . str_replace('.', ',', (string) $missing) . ' kWh à '
+            . ChargePlannerFormat::when($runEnd, $now) . ' (fin du jour creux) pour l\'objectif ' . $decision['objective_text'] . '.'
+            . ($end !== null ? ' Fin de charge estimée ' . ChargePlannerFormat::when($end, $now) . '.' : '');
+
+        // Choix proposés : prioriser une voiture en charge, couper à la fin du jour creux, ou laisser faire.
+        $answers = array();
+        $map = array();
+        foreach (eqLogic::byType('ChargePlanner', true) as $eq) {
+            if ($eq->getPlannerType() !== 'vehicule' || (string) $eq->cmdValue('decision', '') !== 'Normal') {
+                continue;
+            }
+            $label = 'Priorité ' . $eq->getName();
+            $answers[] = $label;
+            $map[$label] = 'prio_wb' . $eq->currentBorne();
+        }
+        $cutLabel = 'Couper à ' . ChargePlannerFormat::when($runEnd, $now);
+        $answers[] = $cutLabel;
+        $map[$cutLabel] = 'cut';
+        $answers[] = 'Laisser faire';
+        $map['Laisser faire'] = 'none';
+        config::save('ask_map', json_encode(array('map' => $map, 'run_end' => $runEnd)), 'ChargePlanner');
+        log::add('ChargePlanner', 'info', $this->getHumanName() . ' : alerte envoyée — ' . $message);
+        self::notify($message, $answers, $runEnd);
+    }
+
+    const ASK_KEY = 'chargeplanner_reponse';
+
+    /** Envoie un message (avec réponses proposées si $answers, sur le principe du « ask » des scénarios). */
+    public static function notify($message, array $answers = array(), $until = 0) {
+        $cmd = self::resolveCmd(self::globalConfig('notify_cmd', ''));
+        if (!is_object($cmd) || $cmd->getType() !== 'action') {
+            log::add('ChargePlanner', 'warning', 'Notification impossible : commande de message introuvable');
+            return false;
+        }
+        $options = array('title' => 'ChargePlanner', 'message' => $message);
+        if (count($answers) > 0 && $until > time()) {
+            scenario::removeData(self::ASK_KEY);
+            $cmd->setCache('ask::variable', self::ASK_KEY);
+            $cmd->setCache('ask::endtime', (int) $until);
+            $options['answer'] = $answers;
+            $options['timeout'] = (int) $until - time();
+            $options['variable'] = self::ASK_KEY;
+        }
+        $cmd->execCmd($options);
+        return true;
+    }
+
+    /** Traite une réponse reçue (appelé chaque minute) et les échéances qui en découlent. */
+    public static function handleAnswers($now) {
+        // Fin de la priorité donnée depuis Telegram : retour au partage.
+        $prioReset = (int) self::globalConfig('prio_reset_at', 0);
+        if ($prioReset > 0 && $now >= $prioReset) {
+            config::save('prio_reset_at', 0, 'ChargePlanner');
+            $pilotage = ChargePlannerSite::pilotageEq();
+            if (is_object($pilotage)) {
+                $pilotage->execute(array('action' => 'prio_off'));
+            }
+        }
+        // Coupure : bornes passées en Eco au début de la coupure.
+        if (self::cutUntil($now) > 0 && (int) self::globalConfig('cut_applied', 0) !== (int) self::globalConfig('cut_from', 0)) {
+            config::save('cut_applied', (int) self::globalConfig('cut_from', 0), 'ChargePlanner');
+            foreach (self::BORNES as $i) {
+                $borne = ChargePlannerSite::borneEq($i);
+                if (is_object($borne) && (string) $borne->cmdValue('mode', '') !== 'Eco') {
+                    $borne->execute(array('action' => 'mode_eco'));
+                }
+            }
+            log::add('ChargePlanner', 'info', 'Charges coupées jusqu\'au prochain jour creux (choix Telegram)');
+        }
+
+        $answer = trim((string) scenario::getData(self::ASK_KEY));
+        if ($answer === '') {
+            return;
+        }
+        scenario::removeData(self::ASK_KEY);
+        $ask = json_decode((string) self::globalConfig('ask_map', ''), true);
+        $action = is_array($ask) ? ($ask['map'][$answer] ?? null) : null;
+        log::add('ChargePlanner', 'info', 'Réponse reçue : ' . $answer . ($action === null ? ' (inconnue)' : ''));
+        if ($action === null || $action === 'none') {
+            return;
+        }
+        $runEnd = (int) ($ask['run_end'] ?? 0);
+        if (strpos($action, 'prio_wb') === 0) {
+            $pilotage = ChargePlannerSite::pilotageEq();
+            if (is_object($pilotage)) {
+                $pilotage->execute(array('action' => $action));
+                config::save('prio_reset_at', $runEnd, 'ChargePlanner');
+                self::notify('✅ ' . $answer . ' jusqu\'à ' . ChargePlannerFormat::when($runEnd, $now) . ', puis retour au partage.');
+            }
+        } elseif ($action === 'cut') {
+            $next = self::buildCalendar()->nextOffPeakStart($runEnd + 60, '00:00');
+            config::save('cut_from', $runEnd, 'ChargePlanner');
+            config::save('cut_until', (int) $next, 'ChargePlanner');
+            self::notify('✅ Les charges s\'arrêteront ' . ChargePlannerFormat::when($runEnd, $now)
+                . ' et reprendront ' . ChargePlannerFormat::when((int) $next, $now) . ' (prochain jour creux).');
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Batterie                                                            */
     /* ------------------------------------------------------------------ */
 
@@ -536,7 +700,18 @@ class ChargePlanner extends eqLogic {
             'latched' => (int) $this->getCache('latched', 0) === 1,
             'objectives' => $this->objectives(),
             'boost_start' => $boostStart > 0 ? $boostStart : null,
+            'early_start' => (int) self::globalConfig('early_start', 1) === 1,
+            'next_solar' => $this->nextSolar($now),
         ));
+
+        // Charges coupées jusqu'au prochain jour creux (choix fait depuis Telegram).
+        $cutUntil = self::cutUntil($now);
+        if ($cutUntil > 0) {
+            $decision['mode'] = 'Eco';
+            $decision['source'] = 'none';
+            $decision['reason'] = __('Charge coupée jusqu\'à', __FILE__) . ' ' . ChargePlannerFormat::when($cutUntil, $now)
+                . ' (' . __('choix Telegram', __FILE__) . ') — ' . $decision['reason'];
+        }
 
         $pilot = $this->getCmd(null, 'pilot');
         $pilotOn = !is_object($pilot) || (int) $pilot->execCmd() !== 0;
@@ -611,6 +786,20 @@ class ChargePlanner extends eqLogic {
         }
         $this->checkAndUpdateCmd('boost_text', $boostText);
         $this->checkAndUpdateCmd('borne', self::borneName($borne));
+
+        // Suivi de la charge forcée : alerte si elle ne finira pas en jour creux.
+        if ($wanted === 'Normal' && $connected && !$simulation && $decision['source'] === 'objective') {
+            if ((int) $this->getCache('normal_since', 0) === 0) {
+                $this->setCache('normal_since', $now);
+            }
+            try {
+                $this->checkShortfall($decision, $now, $calendar, $engine);
+            } catch (Throwable $e) {
+                log::add('ChargePlanner', 'warning', $this->getHumanName() . ' : alerte impossible : ' . $e->getMessage());
+            }
+        } else {
+            $this->setCache('normal_since', 0);
+        }
 
         log::add('ChargePlanner', 'debug', $this->getHumanName() . ' : borne=' . $borne . ' branchée=' . ($connected ? 1 : 0)
             . ' statut=' . var_export($statusId, true) . ' soc=' . var_export($soc, true) . ' mode=' . var_export($current, true)
