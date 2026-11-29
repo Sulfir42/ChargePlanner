@@ -313,12 +313,6 @@ class ChargePlanner extends eqLogic {
                 } else {
                     self::cancelCut();
                 }
-                $this->checkAndUpdateCmd('coupure', self::cutText($now));
-                foreach (eqLogic::byType('ChargePlanner', true) as $eq) {
-                    if ($eq->getPlannerType() === 'vehicule') {
-                        $eq->evaluate();
-                    }
-                }
                 return;
             }
             $map = array('prio_wb1' => 'WB1', 'prio_wb2' => 'WB2', 'prio_off' => 'Désactivée');
@@ -580,6 +574,7 @@ class ChargePlanner extends eqLogic {
         config::save('cut_until', $until, 'ChargePlanner');
         config::save('cut_applied', 0, 'ChargePlanner');
         log::add('ChargePlanner', 'info', 'Coupure programmée : ' . date('d/m H:i', $from) . ' → ' . date('d/m H:i', $until));
+        self::publishCut($now);
         return array($from, $until);
     }
 
@@ -587,6 +582,24 @@ class ChargePlanner extends eqLogic {
         config::save('cut_from', 0, 'ChargePlanner');
         config::save('cut_until', 0, 'ChargePlanner');
         log::add('ChargePlanner', 'info', 'Coupure annulée');
+        self::publishCut(time());
+    }
+
+    /** Met à jour tout de suite l'info « Coupure des charges » et les voitures. */
+    private static function publishCut($now) {
+        $pilotage = ChargePlannerSite::pilotageEq();
+        if (is_object($pilotage)) {
+            $pilotage->checkAndUpdateCmd('coupure', self::cutText($now));
+        }
+        foreach (eqLogic::byType('ChargePlanner', true) as $eq) {
+            if ($eq->getPlannerType() === 'vehicule') {
+                try {
+                    $eq->evaluate();
+                } catch (Throwable $e) {
+                    log::add('ChargePlanner', 'warning', $eq->getHumanName() . ' : ' . $e->getMessage());
+                }
+            }
+        }
     }
 
     /** Texte de l'état de coupure pour la commande info. */
