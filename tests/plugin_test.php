@@ -221,7 +221,7 @@ $eq->at('2026-11-29 19:15');
 check('Alerte envoyée : % attendu à minuit', count($GLOBALS['SENT']) === 1 && preg_match('/environ \d+ % à lun\. 0h00/u', $GLOBALS['SENT'][0]['message']), $GLOBALS['SENT'][0]['message'] ?? '');
 check('Le message dit que la coupure concerne les 2 bornes', strpos($GLOBALS['SENT'][0]['message'], '2 bornes') !== false);
 $ans = $GLOBALS['SENT'][0]['answer'] ?? array();
-check('Choix proposés', in_array('Priorité eq', $ans) && in_array('Couper les 2 bornes à lun. 0h00', $ans) && in_array('Laisser faire', $ans), implode(' / ', $ans));
+check('Choix proposés (sans priorité)', count($ans) === 2 && in_array('Couper les 2 bornes à lun. 0h00', $ans) && in_array('Laisser faire', $ans), implode(' / ', $ans));
 check('Réponse attendue sur la variable du plugin', $n->cache['ask::variable'] === 'chargeplanner_reponse');
 check('Réponses acceptées enregistrées (sinon le noyau les ignore)', ($n->cache['ask::answer'] ?? null) === $ans);
 $eq->at('2026-11-29 19:30');

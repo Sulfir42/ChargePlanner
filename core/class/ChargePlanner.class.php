@@ -515,17 +515,9 @@ class ChargePlanner extends eqLogic {
         $line .= ($end !== null ? ' Charge complète vers ' . ChargePlannerFormat::when($end, $now) . ' (heures pleines).' : '');
         $message = $line . "\n\nCouper = arrêt des 2 bornes à " . $midnight . ' jusqu\'au prochain jour creux.';
 
-        // Choix proposés : prioriser une voiture en charge, couper à la fin du jour creux, ou laisser faire.
+        // Choix proposés : couper à la fin du jour creux, ou laisser faire.
         $answers = array();
         $map = array();
-        foreach (eqLogic::byType('ChargePlanner', true) as $eq) {
-            if ($eq->getPlannerType() !== 'vehicule' || (string) $eq->cmdValue('decision', '') !== 'Normal') {
-                continue;
-            }
-            $label = 'Priorité ' . $eq->getName();
-            $answers[] = $label;
-            $map[$label] = 'prio_wb' . $eq->currentBorne();
-        }
         $cutLabel = 'Couper les 2 bornes à ' . $midnight;
         $answers[] = $cutLabel;
         $map[$cutLabel] = 'cut';
@@ -558,7 +550,21 @@ class ChargePlanner extends eqLogic {
             $options['variable'] = self::ASK_KEY;
         }
         $cmd->execCmd($options);
+        if (isset($options['answer'])) {
+            self::startAnswerWatch((int) $until);
+        }
         return true;
+    }
+
+    /** Surveille la réponse en arrière-plan (toutes les 2 s, 2 h au plus ; le cron prend le relais ensuite). */
+    private static function startAnswerWatch($until) {
+        if (!class_exists('system')) {
+            return;
+        }
+        $token = bin2hex(random_bytes(8));
+        config::save('ask_token', $token, 'ChargePlanner');
+        $until = min((int) $until, time() + 7200);
+        system::php(escapeshellarg(__DIR__ . '/../php/askWait.php') . ' token=' . $token . ' until=' . $until . ' >> /dev/null 2>&1 &');
     }
 
     /**
