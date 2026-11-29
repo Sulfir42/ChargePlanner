@@ -238,6 +238,7 @@ class ChargePlanner extends eqLogic {
             array('objective', __('Prochain objectif', __FILE__), 'info', 'string', '', 1, 0),
             array('start', __('Départ prévu', __FILE__), 'info', 'string', '', 1, 0),
             array('soc', __('Batterie estimée', __FILE__), 'info', 'numeric', '%', 1, 1),
+            array('estimate', __('Estimation avant arrêt', __FILE__), 'info', 'string', '', 1, 0),
             array('need', __('Énergie à charger', __FILE__), 'info', 'numeric', 'kWh', 0, 0),
             array('boost', __('Boost', __FILE__), 'info', 'binary', '', 0, 1),
             array('boost_text', __('État boost', __FILE__), 'info', 'string', '', 1, 0),
@@ -523,6 +524,27 @@ class ChargePlanner extends eqLogic {
         config::save('ask_map', json_encode(array('map' => $map, 'run_end' => $runEnd)), 'ChargePlanner');
         log::add('ChargePlanner', 'info', $this->getHumanName() . ' : alerte envoyée — ' . $message);
         self::notify($message, $answers, $runEnd);
+    }
+
+    /**
+     * Arrêt des charges programmé : % attendu au moment de l'arrêt, au rythme
+     * mesuré par la pince (ex. « ~85 % lun. 0h00 »). « — » sinon.
+     */
+    private function estimateBeforeCut($soc, array $decision, $now) {
+        $from = (int) self::globalConfig('cut_from', 0);
+        if ($from <= $now || $soc === null || !is_numeric($soc)) {
+            return '—';
+        }
+        $power = self::readCmdValue($this->borneCmd('pince'));
+        $kw = is_numeric($power) ? max(0, (float) $power) / 1000 : 0;
+        $capacity = max(1.0, (float) $this->getConfiguration('capacity_kwh', 50));
+        $efficiency = max(0.5, min(1.0, (float) $this->getConfiguration('efficiency', 90) / 100));
+        $target = isset($decision['target']) ? (float) $decision['target'] : 100;
+        $socEnd = min($target, (float) $soc + $kw * ($from - $now) / 3600 * $efficiency / $capacity * 100);
+        if ($socEnd >= $target - 0.5) {
+            return '—'; // l'objectif sera atteint avant l'arrêt
+        }
+        return '~' . (int) round($socEnd) . ' % ' . ChargePlannerFormat::when($from, $now);
     }
 
     /** Notification de fin de charge (boost ou objectif atteint). */
@@ -897,6 +919,8 @@ class ChargePlanner extends eqLogic {
             $decision['source'] = 'none';
             $decision['reason'] = __('Charge coupée jusqu\'à', __FILE__) . ' ' . ChargePlannerFormat::when($cutUntil, $now)
                 . ' (' . __('choix Telegram', __FILE__) . ') — ' . $decision['reason'];
+            // Les objectifs reprennent à la fin de la coupure.
+            $decision['start_text'] = ChargePlannerFormat::when($cutUntil, $now);
         }
 
         $pilot = $this->getCmd(null, 'pilot');
@@ -958,6 +982,7 @@ class ChargePlanner extends eqLogic {
         $this->checkAndUpdateCmd('objective', $decision['objective_text'] !== '' ? $decision['objective_text'] : '—');
         $this->checkAndUpdateCmd('start', $decision['start_text'] !== '' ? $decision['start_text'] : '—');
         $this->checkAndUpdateCmd('need', $decision['need_kwh']);
+        $this->checkAndUpdateCmd('estimate', ($wanted === 'Normal' && $connected) ? $this->estimateBeforeCut($soc, $decision, $now) : '—');
         if ($soc !== null) {
             $this->checkAndUpdateCmd('soc', $soc);
         }

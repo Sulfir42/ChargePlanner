@@ -56,6 +56,9 @@ une variation du budget de 3 A ou moins ne renvoie pas de consigne.
   30 min après le débranchement.
 - **Batterie estimée** : entre deux remontées (souvent espacées) du
   constructeur, le % est complété avec l'énergie comptée par la borne.
+- **Estimation avant arrêt** : quand un arrêt des charges est programmé
+  (choix Telegram), % attendu au moment de l'arrêt au rythme mesuré
+  (ex. « ~85 % lun. 0h00 »). Pendant l'arrêt, « Départ prévu » indique la reprise.
 
 ## Cohabitation
 

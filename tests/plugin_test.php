@@ -233,12 +233,15 @@ scenario::$data['chargeplanner_reponse'] = 'Arrêter les charges à lundi 0h00';
 ChargePlanner::handleAnswers(strtotime('2026-11-29 19:31'));
 check('Coupure programmée de lundi 0h à mercredi', (int) $GLOBALS['CONFIG']['cut_from'] === strtotime('2026-11-30 00:00') && (int) $GLOBALS['CONFIG']['cut_until'] === strtotime('2026-12-02 00:00'));
 check('Confirmation envoyée', count($GLOBALS['SENT']) === 2 && strpos($GLOBALS['SENT'][1]['message'], 'reprendront mercredi 0h00') !== false, $GLOBALS['SENT'][1]['message'] ?? '');
+$eq->at('2026-11-29 21:00');
+check('Estimation avant l\'arrêt publiée', preg_match('/^~\d+ % lun\. 0h00$/u', $eq->infos['estimate'] ?? ''), $eq->infos['estimate'] ?? '');
 $eq->at('2026-11-29 23:50');
 check('Avant minuit : toujours Normal', $mode->value === 'Normal');
 $eq->at('2026-11-30 00:05');
 check('Après minuit : charge coupée', $mode->value === 'Eco' && strpos($eq->infos['reason'], 'coupée') !== false, $eq->infos['reason']);
 $eq->at('2026-11-30 03:00');
 check('3h (le plan voudrait charger) : reste coupée', $mode->value === 'Eco', $eq->infos['reason']);
+check('Pendant la coupure : départ à la reprise, plus d\'estimation', $eq->infos['start'] === 'mer. 0h00' && $eq->infos['estimate'] === '—', $eq->infos['start'] . ' / ' . $eq->infos['estimate']);
 $eq->at('2026-12-02 00:05');
 check('Mercredi 0h05 : la coupure est levée', strpos($eq->infos['reason'], 'coupée') === false, $eq->infos['reason']);
 
