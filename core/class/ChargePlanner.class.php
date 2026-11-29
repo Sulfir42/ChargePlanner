@@ -612,13 +612,34 @@ class ChargePlanner extends eqLogic {
             return;
         }
         scenario::removeData(self::ASK_KEY);
-        $ask = json_decode((string) self::globalConfig('ask_map', ''), true);
+        // Jeedom décode lui-même le JSON stocké en configuration : tableau ou texte.
+        $ask = self::globalConfig('ask_map', '');
+        if (!is_array($ask)) {
+            $ask = json_decode((string) $ask, true);
+        }
         $action = is_array($ask) ? ($ask['map'][$answer] ?? null) : null;
+        if ($action === null) {
+            // Filet de sécurité : reconnaître la réponse à son texte.
+            if (stripos($answer, 'Couper') === 0) {
+                $action = 'cut';
+            } elseif (stripos($answer, 'Laisser') === 0) {
+                $action = 'none';
+            } elseif (preg_match('/^Priorit\S*\s+(.+)$/u', $answer, $m)) {
+                foreach (eqLogic::byType('ChargePlanner', true) as $eq) {
+                    if ($eq->getPlannerType() === 'vehicule' && $eq->getName() === trim($m[1])) {
+                        $action = 'prio_wb' . $eq->currentBorne();
+                    }
+                }
+            }
+        }
         log::add('ChargePlanner', 'info', 'Réponse reçue : ' . $answer . ($action === null ? ' (inconnue)' : ''));
         if ($action === null || $action === 'none') {
             return;
         }
-        $runEnd = (int) ($ask['run_end'] ?? 0);
+        $runEnd = (int) (is_array($ask) ? ($ask['run_end'] ?? 0) : 0);
+        if ($runEnd <= $now) {
+            $runEnd = (new ChargePlannerEngine(self::buildCalendar()))->offPeakRunEnd($now);
+        }
         if (strpos($action, 'prio_wb') === 0) {
             $pilotage = ChargePlannerSite::pilotageEq();
             if (is_object($pilotage)) {

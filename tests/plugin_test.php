@@ -19,7 +19,11 @@ class log {
 }
 class config {
     public static function byKey($key, $plugin = 'core', $default = '') {
-        return array_key_exists($key, $GLOBALS['CONFIG']) ? $GLOBALS['CONFIG'][$key] : $default;
+        if (!array_key_exists($key, $GLOBALS['CONFIG'])) { return $default; }
+        $v = $GLOBALS['CONFIG'][$key];
+        // Comme Jeedom : une valeur JSON est rendue décodée.
+        if (is_string($v) && $v !== '' && ($v[0] === '{' || $v[0] === '[')) { $d = json_decode($v, true); if (is_array($d)) { return $d; } }
+        return $v;
     }
     public static function save($key, $value, $plugin = 'core') { $GLOBALS['CONFIG'][$key] = $value; }
 }
