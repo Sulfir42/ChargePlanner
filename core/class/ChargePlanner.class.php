@@ -498,10 +498,22 @@ class ChargePlanner extends eqLogic {
         $this->setCache('alert_period', $runEnd);
 
         $end = $kw > 0.3 ? $now + (int) ((float) $decision['need_kwh'] / $kw * 3600) : null;
-        $message = '⚡ ' . $this->getName() . ' : ' . ($kw > 0.3 ? 'charge à ' . str_replace('.', ',', (string) round($kw, 1)) . ' kW' : 'ne charge pas')
-            . '. À ce rythme, il manquera environ ' . str_replace('.', ',', (string) $missing) . ' kWh à '
-            . ChargePlannerFormat::when($runEnd, $now) . ' (fin du jour creux) pour l\'objectif ' . $decision['objective_text'] . '.'
-            . ($end !== null ? ' Fin de charge estimée ' . ChargePlannerFormat::when($end, $now) . '.' : '');
+        $midnight = ChargePlannerFormat::when($runEnd, $now);
+        // % attendu à la fin du jour creux, plus parlant que des kWh.
+        $socNow = $this->cmdValue('soc', '');
+        $capacity = max(1.0, (float) $this->getConfiguration('capacity_kwh', 50));
+        $efficiency = max(0.5, min(1.0, (float) $this->getConfiguration('efficiency', 90) / 100));
+        $target = isset($decision['target']) ? (float) $decision['target'] : 100;
+        $line = '⚡ ' . $this->getName() . ' : ' . ($kw > 0.3 ? 'charge à ' . str_replace('.', ',', (string) round($kw, 1)) . ' kW' : 'ne charge pas') . '.';
+        if (is_numeric($socNow)) {
+            $socEnd = min($target, (float) $socNow + $possible * $efficiency / $capacity * 100);
+            $line .= ' À ce rythme, elle sera à environ ' . round($socEnd) . ' % à ' . $midnight . ' (fin du jour creux), au lieu des '
+                . round($target) . ' % visés pour ' . preg_replace('/\s*→.*$/u', '', $decision['objective_text']) . '.';
+        } else {
+            $line .= ' À ce rythme, il manquera environ ' . str_replace('.', ',', (string) $missing) . ' kWh à ' . $midnight . ' (fin du jour creux).';
+        }
+        $line .= ($end !== null ? ' Charge complète vers ' . ChargePlannerFormat::when($end, $now) . ' (heures pleines).' : '');
+        $message = $line . "\n\nCouper = arrêt des 2 bornes à " . $midnight . ' jusqu\'au prochain jour creux.';
 
         // Choix proposés : prioriser une voiture en charge, couper à la fin du jour creux, ou laisser faire.
         $answers = array();
@@ -514,7 +526,7 @@ class ChargePlanner extends eqLogic {
             $answers[] = $label;
             $map[$label] = 'prio_wb' . $eq->currentBorne();
         }
-        $cutLabel = 'Couper à ' . ChargePlannerFormat::when($runEnd, $now);
+        $cutLabel = 'Couper les 2 bornes à ' . $midnight;
         $answers[] = $cutLabel;
         $map[$cutLabel] = 'cut';
         $answers[] = 'Laisser faire';
@@ -649,7 +661,7 @@ class ChargePlanner extends eqLogic {
             }
         } elseif ($action === 'cut') {
             list($from, $next) = self::scheduleCut($now);
-            self::notify('✅ Les charges s\'arrêteront ' . ChargePlannerFormat::when($from, $now)
+            self::notify('✅ Les 2 bornes s\'arrêteront ' . ChargePlannerFormat::when($from, $now)
                 . ' et reprendront ' . ChargePlannerFormat::when((int) $next, $now) . ' (prochain jour creux).');
         }
     }

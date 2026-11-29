@@ -229,6 +229,7 @@ class ChargePlannerEngine {
         $out['objective_text'] = ChargePlannerFormat::when($shown['deadline'], $now) . ' → ' . round($shown['target']) . ' %';
         $out['need_kwh'] = round($shown['need_kwh'], 1);
         $out['deadline'] = $shown['deadline'];
+        $out['target'] = $shown['target'];
 
         $driving = null;
         foreach ($plans as $plan) {
@@ -247,6 +248,7 @@ class ChargePlannerEngine {
             $out['source'] = 'objective';
             $out['start'] = $driving['start'];
             $out['deadline'] = $driving['deadline'];
+            $out['target'] = $driving['target'];
             $out['need_kwh'] = round($driving['need_kwh'], 1);
             $label = ChargePlannerFormat::when($driving['deadline'], $now) . ' ' . round($driving['target']) . ' %';
             if ($driving['late']) {
