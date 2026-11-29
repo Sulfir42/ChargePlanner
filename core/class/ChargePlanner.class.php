@@ -347,6 +347,10 @@ class ChargePlanner extends eqLogic {
                 $this->checkAndUpdateCmd('pilot', 0);
                 $this->releaseControl(true, __('pilotage désactivé', __FILE__));
                 break;
+            case 'refresh':
+                // Recalcul manuel : nouvelle vérification complète, alerte comprise.
+                $this->setCache('alert_period', 0);
+                break;
             case 'set_borne':
                 $index = (int) ($_options['select'] ?? 0);
                 if (in_array($index, self::BORNES, true) && $index !== $this->currentBorne()) {

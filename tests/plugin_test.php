@@ -221,6 +221,9 @@ check('Réponse attendue sur la variable du plugin', $n->cache['ask::variable'] 
 check('Réponses acceptées enregistrées (sinon le noyau les ignore)', ($n->cache['ask::answer'] ?? null) === $ans);
 $eq->at('2026-11-29 19:30');
 check('Une seule alerte par jour creux', count($GLOBALS['SENT']) === 1);
+$eq->actAt('2026-11-29 19:31', 'refresh');
+check('« Recalculer » renvoie la question', count($GLOBALS['SENT']) === 2, (string) count($GLOBALS['SENT']));
+array_pop($GLOBALS['SENT']);
 scenario::$data['chargeplanner_reponse'] = 'Couper à lun. 0h00';
 ChargePlanner::handleAnswers(strtotime('2026-11-29 19:31'));
 check('Coupure programmée de lundi 0h à mercredi', (int) $GLOBALS['CONFIG']['cut_from'] === strtotime('2026-11-30 00:00') && (int) $GLOBALS['CONFIG']['cut_until'] === strtotime('2026-12-02 00:00'));
