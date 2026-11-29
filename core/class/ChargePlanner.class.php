@@ -492,7 +492,8 @@ class ChargePlanner extends eqLogic {
         $this->setCache('alert_period', $runEnd);
 
         $end = $kw > 0.3 ? $now + (int) ((float) $decision['need_kwh'] / $kw * 3600) : null;
-        $midnight = ChargePlannerFormat::when($runEnd, $now);
+        $midnight = ChargePlannerFormat::when($runEnd, $now, true);
+        $deadlineText = !empty($decision['deadline']) ? ChargePlannerFormat::when((int) $decision['deadline'], $now, true) : '';
         // % attendu à la fin du jour creux, plus parlant que des kWh.
         $socNow = $this->cmdValue('soc', '');
         $capacity = max(1.0, (float) $this->getConfiguration('capacity_kwh', 50));
@@ -502,17 +503,17 @@ class ChargePlanner extends eqLogic {
         if (is_numeric($socNow)) {
             $socEnd = min($target, (float) $socNow + $possible * $efficiency / $capacity * 100);
             $line .= ' À ce rythme, elle sera à environ ' . round($socEnd) . ' % à ' . $midnight . ' (fin du jour creux), au lieu des '
-                . round($target) . ' % visés pour ' . preg_replace('/\s*→.*$/u', '', $decision['objective_text']) . '.';
+                . round($target) . ' % visés pour ' . $deadlineText . '.';
         } else {
             $line .= ' À ce rythme, il manquera environ ' . str_replace('.', ',', (string) $missing) . ' kWh à ' . $midnight . ' (fin du jour creux).';
         }
-        $line .= ($end !== null ? ' Charge complète vers ' . ChargePlannerFormat::when($end, $now) . ' (heures pleines).' : '');
-        $message = $line . "\n\nCouper = arrêt des 2 bornes à " . $midnight . ' jusqu\'au prochain jour creux.';
+        $line .= ($end !== null ? ' Charge complète vers ' . ChargePlannerFormat::when($end, $now, true) . ' (heures pleines).' : '');
+        $message = $line . "\n\nArrêter les charges = à " . $midnight . ', les 2 bornes passent en mode Eco (solaire uniquement) jusqu\'au prochain jour creux, puis les objectifs reprennent.';
 
         // Choix proposés : couper à la fin du jour creux, ou laisser faire.
         $answers = array();
         $map = array();
-        $cutLabel = 'Couper les 2 bornes à ' . $midnight;
+        $cutLabel = 'Arrêter les charges à ' . $midnight;
         $answers[] = $cutLabel;
         $map[$cutLabel] = 'cut';
         $answers[] = 'Laisser faire';
@@ -651,7 +652,7 @@ class ChargePlanner extends eqLogic {
         $action = is_array($ask) ? ($ask['map'][$answer] ?? null) : null;
         if ($action === null) {
             // Filet de sécurité : reconnaître la réponse à son texte.
-            if (stripos($answer, 'Couper') === 0) {
+            if (stripos($answer, 'Couper') === 0 || stripos($answer, 'Arrêter') === 0 || stripos($answer, 'Arreter') === 0) {
                 $action = 'cut';
             } elseif (stripos($answer, 'Laisser') === 0) {
                 $action = 'none';
@@ -680,8 +681,8 @@ class ChargePlanner extends eqLogic {
             }
         } elseif ($action === 'cut') {
             list($from, $next) = self::scheduleCut($now);
-            self::notify('✅ Les 2 bornes s\'arrêteront ' . ChargePlannerFormat::when($from, $now)
-                . ' et reprendront ' . ChargePlannerFormat::when((int) $next, $now) . ' (prochain jour creux).');
+            self::notify('✅ C\'est noté : ' . ChargePlannerFormat::when($from, $now, true) . ', les 2 bornes passeront en mode Eco et la charge s\'arrêtera'
+                . ' (solaire uniquement). Les objectifs reprendront ' . ChargePlannerFormat::when((int) $next, $now, true) . ' (prochain jour creux).');
         }
     }
 

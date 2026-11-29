@@ -163,12 +163,14 @@ class ChargePlannerFormat {
     }
 
     /** « 17h30 » si aujourd'hui, « dim. 17h30 » sinon. */
-    public static function when($timestamp, $now) {
+    /** « 17h30 » le jour même, sinon « dim. 17h30 » (ou « dimanche 17h30 » avec $long, pour les messages). */
+    public static function when($timestamp, $now, $long = false) {
         $time = date('G', $timestamp) . 'h' . date('i', $timestamp);
         if (date('Y-m-d', $timestamp) === date('Y-m-d', $now)) {
-            return $time;
+            return $long ? 'aujourd\'hui ' . $time : $time;
         }
-        return self::DAYS_SHORT[(int) date('N', $timestamp)] . ' ' . $time;
+        $day = (int) date('N', $timestamp);
+        return ($long ? mb_strtolower(self::DAYS[$day]) : self::DAYS_SHORT[$day]) . ' ' . $time;
     }
 
     public static function duration($seconds) {
