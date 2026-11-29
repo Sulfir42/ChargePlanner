@@ -43,6 +43,8 @@ une variation du budget de 3 A ou moins ne renvoie pas de consigne.
   la charge prévue plus tard dans la période creuse démarre tout de suite.
 - **Alertes Telegram** avec choix (couper les 2 bornes à la fin du jour creux,
   laisser faire), réponse appliquée en quelques secondes, si une charge ne finira pas en jour creux.
+- **Rappels et bilan** : voiture pas branchée, fin de charge, bilan de la
+  semaine avec le coût, alerte si une Wallbox ne répond plus.
 - **Boost** ponctuel : « prochain jour creux » (démarre à 0h05 par défaut) ou
   « immédiat ». Il s'arrête tout seul quand la charge est finie ou que la
   voiture est débranchée, et la borne revient à son mode d'origine.
@@ -71,6 +73,7 @@ php tests/site_test.php     # régulation, bornes, observation / actif
 php tests/regulator_diff_test.php  # portage comparé au scénario d'origine
 php tests/veille_test.php   # veille stable des bornes en attente
 php tests/partage_test.php  # partage avec une borne en pause
+php tests/report_test.php   # comptage, bilan, Wallbox muette
 ```
 
 ## Licence

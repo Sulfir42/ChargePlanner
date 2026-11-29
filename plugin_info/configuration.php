@@ -229,6 +229,34 @@ foreach (scenario::all() as $sc) {
     cpCmdRow('notify_cmd', '{{Commande de message (Telegram…)}}', 'action', '{{Si une charge forcée pour un objectif ne sera pas terminée à la fin du jour creux, un message est envoyé avec des choix : prioriser une voiture, couper les charges à la fin du jour creux, ou laisser faire. Vide = pas d\'alerte.}}');
     cpNumberRow('notify_min_kwh', '{{Alerter à partir d\'un manque de}}', '2', 'kWh');
     ?>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Autres messages}}</label>
+      <div class="col-md-8">
+        <label class="checkbox-inline"><input type="checkbox" class="configKey" data-l1key="notify_plug">{{Rappel si une voiture n'est pas branchée}}</label>
+        <label class="checkbox-inline"><input type="checkbox" class="configKey" data-l1key="notify_end">{{Fin de charge}}</label>
+        <label class="checkbox-inline"><input type="checkbox" class="configKey" data-l1key="report_enabled">{{Bilan de la semaine}}</label>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Heure du rappel la veille d'un jour creux}}
+        <sup><i class="fas fa-question-circle tooltips" title="{{Pendant un jour creux, le rappel part dès que la charge prévue devrait démarrer.}}"></i></sup>
+      </label>
+      <div class="col-md-2"><input type="time" class="configKey form-control" data-l1key="plug_time"></div>
+    </div>
+    <div class="form-group">
+      <label class="col-md-4 control-label">{{Bilan : jour et heure}}</label>
+      <div class="col-md-2">
+        <select class="configKey form-control" data-l1key="report_day">
+          <?php foreach ($days as $n => $label) { echo '<option value="' . $n . '">' . $label . '</option>'; } ?>
+        </select>
+      </div>
+      <div class="col-md-2"><input type="time" class="configKey form-control" data-l1key="report_time"></div>
+    </div>
+    <?php
+    cpNumberRow('price_offpeak', '{{Prix du kWh en jour creux}}', '0.17', '€');
+    cpNumberRow('price_full', '{{Prix du kWh en heures pleines}}', '0.21', '€');
+    cpNumberRow('stale_min', '{{Alerte si une Wallbox ne donne plus de nouvelles depuis}}', '30', 'min');
+    ?>
   </fieldset>
 </form>
 <script>

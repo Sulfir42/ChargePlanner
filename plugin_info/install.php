@@ -48,6 +48,16 @@ function ChargePlanner_defaults() {
     $defaults['pv_min_w'] = 300;
     $defaults['notify_min_kwh'] = 2;
     $defaults['notify_cmd'] = '#[Maison][Telegram][Sulfir42 - 5544955489]#';
+    // Messages et bilan (0.5)
+    $defaults['notify_plug'] = 1;
+    $defaults['notify_end'] = 1;
+    $defaults['report_enabled'] = 1;
+    $defaults['plug_time'] = '20:00';
+    $defaults['report_day'] = 7;
+    $defaults['report_time'] = '20:00';
+    $defaults['price_offpeak'] = 0.17;
+    $defaults['price_full'] = 0.21;
+    $defaults['stale_min'] = 30;
     for ($d = 1; $d <= 7; $d++) {
         $defaults['offpeak_day_' . $d] = in_array($d, array(3, 6, 7), true) ? 1 : 0;
     }

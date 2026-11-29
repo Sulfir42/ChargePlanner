@@ -26,6 +26,7 @@ if (!class_exists('eqLogic')) {
 require_once __DIR__ . '/ChargePlannerCalendar.class.php';
 require_once __DIR__ . '/ChargePlannerEngine.class.php';
 require_once __DIR__ . '/ChargePlannerSolar.class.php';
+require_once __DIR__ . '/ChargePlannerReport.class.php';
 require_once __DIR__ . '/ChargePlannerSite.class.php';
 
 class ChargePlanner extends eqLogic {
@@ -167,6 +168,7 @@ class ChargePlanner extends eqLogic {
                 ChargePlannerSite::regulate(true);
             }
             self::handleAnswers(time());
+            ChargePlannerReport::minute(time());
             if (is_object($pilotage)) {
                 $pilotage->checkAndUpdateCmd('coupure', self::cutText(time()));
             }
@@ -523,6 +525,79 @@ class ChargePlanner extends eqLogic {
         self::notify($message, $answers, $runEnd);
     }
 
+    /** Notification de fin de charge (boost ou objectif atteint). */
+    private function notifyEnd($soc, $now, $kind, array $decision = array()) {
+        if ((int) self::globalConfig('notify_end', 1) !== 1 || self::isSimulation()
+            || trim((string) self::globalConfig('notify_cmd', '')) === '') {
+            return;
+        }
+        $msg = '🔋 ' . $this->getName() . ' : charge terminée à ' . ChargePlannerFormat::when($now, $now);
+        if ($soc !== null) {
+            $msg .= ' (' . round((float) $soc) . ' %)';
+        }
+        if ($kind === 'objective' && !empty($decision['deadline'])) {
+            $msg .= ', objectif ' . ChargePlannerFormat::when((int) $decision['deadline'], $now, true) . ' atteint.';
+        } else {
+            $msg .= ($kind === 'boost' ? ', fin du boost.' : '.');
+        }
+        log::add('ChargePlanner', 'info', $this->getHumanName() . ' : ' . $msg);
+        self::notify($msg);
+    }
+
+    /**
+     * Rappel de branchement :
+     *  - jour creux en cours : dès que la charge prévue devrait démarrer ;
+     *  - veille d'un jour creux : à l'heure du rappel (20h par défaut), si la
+     *    charge est prévue dans ce jour creux.
+     * Une fois par voiture et par période creuse.
+     */
+    private function checkPlugReminder(array $decision, $connected, $now, $calendar, $engine) {
+        if ((int) self::globalConfig('notify_plug', 1) !== 1 || trim((string) self::globalConfig('notify_cmd', '')) === '') {
+            return;
+        }
+        if ((float) $decision['need_kwh'] <= 0 || empty($decision['deadline']) || $decision['source'] === 'boost') {
+            return;
+        }
+        // Le capteur de la voiture, s'il dit « débranchée », prime sur la borne
+        // (la borne peut accueillir l'autre voiture).
+        $plugged = self::readCmd($this->getConfiguration('plugged_cmd'));
+        if ($connected && !($plugged !== null && is_numeric($plugged['value']) && (int) $plugged['value'] === 0)) {
+            return;
+        }
+        $start = isset($decision['start']) && $decision['start'] !== null ? (int) $decision['start'] : null;
+        $need = str_replace('.', ',', (string) round((float) $decision['need_kwh']));
+        $goal = 'objectif ' . ChargePlannerFormat::when((int) $decision['deadline'], $now, true) . ' à ' . round((float) ($decision['target'] ?? 100)) . ' %';
+        $message = null;
+        $key = '';
+        if ($calendar->isOffPeakDay($now)) {
+            $runEnd = $engine->offPeakRunEnd($now);
+            if ($start !== null && $start <= $now + 300 && $start < $runEnd) {
+                $key = 'maintenant@' . $runEnd;
+                $message = '🔌 ' . $this->getName() . ' n\'est pas branchée. ' . ucfirst($goal) . ' : environ ' . $need
+                    . ' kWh à charger, la charge devrait démarrer maintenant pour profiter du jour creux (jusqu\'à '
+                    . ChargePlannerFormat::when($runEnd, $now, true) . ').';
+            }
+        } else {
+            $tomorrow = mktime(0, 0, 0, (int) date('n', $now), (int) date('j', $now) + 1, (int) date('Y', $now));
+            list($h, $m) = ChargePlannerCalendar::parseTime((string) self::globalConfig('plug_time', '20:00'));
+            $at = mktime($h, $m, 0, (int) date('n', $now), (int) date('j', $now), (int) date('Y', $now));
+            if ($now >= $at && $calendar->isOffPeakDay($tomorrow)) {
+                $runEnd = $engine->offPeakRunEnd($tomorrow);
+                if ($start !== null && $start < $runEnd) {
+                    $key = 'veille@' . $runEnd;
+                    $message = '🔌 Demain est un jour creux : pense à brancher la ' . $this->getName() . '. ' . ucfirst($goal)
+                        . ' : environ ' . $need . ' kWh à charger, départ prévu ' . ChargePlannerFormat::when(max($start, $tomorrow), $now, true) . '.';
+                }
+            }
+        }
+        if ($message === null || (string) $this->getCache('plug_alert', '') === $key) {
+            return;
+        }
+        $this->setCache('plug_alert', $key);
+        log::add('ChargePlanner', 'info', $this->getHumanName() . ' : ' . $message);
+        self::notify($message);
+    }
+
     const ASK_KEY = 'chargeplanner_reponse';
 
     /** Envoie un message (avec réponses proposées si $answers, sur le principe du « ask » des scénarios). */
@@ -611,9 +686,9 @@ class ChargePlanner extends eqLogic {
             return __('Aucune', __FILE__);
         }
         if ($now < $from) {
-            return __('Prévue', __FILE__) . ' ' . ChargePlannerFormat::when($from, $now) . ' → ' . ChargePlannerFormat::when($until, $now);
+            return __('Arrêt des charges à', __FILE__) . ' ' . ChargePlannerFormat::when($from, $now) . ' (Eco ensuite)';
         }
-        return __('En cours jusqu\'à', __FILE__) . ' ' . ChargePlannerFormat::when($until, $now);
+        return __('Charges arrêtées (Eco) jusqu\'à', __FILE__) . ' ' . ChargePlannerFormat::when($until, $now);
     }
 
     /** Traite une réponse reçue (appelé chaque minute) et les échéances qui en découlent. */
@@ -792,6 +867,7 @@ class ChargePlanner extends eqLogic {
                 $this->clearBoost('voiture débranchée');
             } elseif ($waiting && $waitingSince > 0 && $now - $waitingSince >= self::DONE_WAIT) {
                 $this->clearBoost('charge terminée');
+                $this->notifyEnd($soc, $now, 'boost');
             } elseif ($now - $boostStart > self::BOOST_MAX) {
                 $this->clearBoost('durée maximale atteinte');
             }
@@ -909,6 +985,25 @@ class ChargePlanner extends eqLogic {
             }
         } else {
             $this->setCache('normal_since', 0);
+        }
+
+        // Fin de charge pour un objectif : prévenir une fois l'objectif atteint.
+        if ($wanted === 'Normal' && $connected && $decision['source'] === 'objective') {
+            $this->setCache('obj_charging', 1);
+        } elseif ((int) $this->getCache('obj_charging', 0) === 1 && $wanted !== 'Normal') {
+            $this->setCache('obj_charging', 0);
+            if ($connected && $decision['source'] === 'none' && (float) $decision['need_kwh'] <= 0 && !empty($decision['deadline'])) {
+                $this->notifyEnd($soc, $now, 'objective', $decision);
+            }
+        }
+
+        // Rappel : voiture pas branchée alors qu'une charge en jour creux est prévue.
+        if (!$simulation && $pilotOn) {
+            try {
+                $this->checkPlugReminder($decision, $connected, $now, $calendar, $engine);
+            } catch (Throwable $e) {
+                log::add('ChargePlanner', 'warning', $this->getHumanName() . ' : rappel impossible : ' . $e->getMessage());
+            }
         }
 
         log::add('ChargePlanner', 'debug', $this->getHumanName() . ' : borne=' . $borne . ' branchée=' . ($connected ? 1 : 0)

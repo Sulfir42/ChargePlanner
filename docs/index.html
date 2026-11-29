@@ -42,7 +42,7 @@
 <p>Créés automatiquement à l'installation (« Pilotage recharge » et une fiche par borne).</p>
 <table>
   <tr><th>Équipement</th><th>Commandes</th></tr>
-  <tr><td>Pilotage recharge</td><td>Priorisation (Désactivée / WB1 / WB2), Surplus solaire, Puissance dispo compteur, Autorisation, Urgence, Raison, Fonctionnement (Observation / Actif), Concordance et Écarts avec le scénario (observation), Coupure des charges, Couper à la fin du jour creux, Annuler la coupure</td></tr>
+  <tr><td>Pilotage recharge</td><td>Priorisation (Désactivée / WB1 / WB2), Surplus solaire, Puissance dispo compteur, Autorisation, Urgence, Raison, Fonctionnement (Observation / Actif), Concordance et Écarts avec le scénario (observation), Coupure des charges, Couper à la fin du jour creux, Annuler la coupure, Soleil levé</td></tr>
   <tr><td>Borne 1 / Borne 2</td><td>Mode, Normal, Eco, Consigne (A), Raison, Consigne scénario (observation)</td></tr>
 </table>
 
@@ -70,6 +70,8 @@
 
 <p><strong>Départ anticipé en jour creux</strong> (option, activée par défaut) : en jour creux le prix est le même toute la journée. Attendre l'heure de départ calculée ne sert donc qu'à laisser le solaire travailler. Dès qu'aucun créneau solaire utile n'est attendu avant ce départ (après le coucher du soleil moins une marge, ou si la production reste faible l'après-midi), la charge démarre tout de suite. Utile quand la puissance réelle est plus faible que prévu (deux voitures, chauffage, eau chaude).</p>
 <p><strong>Alertes</strong> : avec une commande de message (Telegram) configurée, si une charge forcée pour un objectif ne sera pas terminée à la fin du jour creux au rythme mesuré par la pince, le plugin prévient et propose de répondre : « Arrêter les charges à … » (à la fin du jour creux, les deux bornes passent en mode Eco, solaire uniquement, jusqu'au prochain jour creux, puis les objectifs reprennent) ou « Laisser faire ».</p>
+
+<p><strong>Autres messages</strong> (même commande de message) : rappel si une voiture n'est pas branchée alors que sa charge en jour creux devrait démarrer (ou la veille à 20h si elle est prévue le lendemain en jour creux), fin de charge, bilan de la semaine avec le coût (prix du kWh en jour creux et en heures pleines à renseigner), alerte si une Wallbox ne donne plus de nouvelles.</p>
 
 <h2>4. Boost</h2>
 <ul>

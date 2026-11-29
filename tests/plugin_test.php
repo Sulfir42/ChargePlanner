@@ -242,6 +242,42 @@ check('3h (le plan voudrait charger) : reste coupée', $mode->value === 'Eco', $
 $eq->at('2026-12-02 00:05');
 check('Mercredi 0h05 : la coupure est levée', strpos($eq->infos['reason'], 'coupée') === false, $eq->infos['reason']);
 
+echo "Rappel de branchement (objectif dimanche 22h00 100 %)\n";
+$eq->conf['obj1_day'] = 7; $eq->conf['obj1_time'] = '22:00'; $eq->conf['obj1_target'] = 100;
+$soc->value = 50; $soc->date = '2026-12-04 10:00:00'; $status->value = 161; $pince->value = 0; $mode->value = 'Eco';
+$eq->cache['latched'] = 0; $eq->cache['owned'] = 0; $eq->cache['obj_charging'] = 0;
+$GLOBALS['SENT'] = array();
+$eq->at('2026-12-04 19:30');                     // vendredi, avant l'heure du rappel
+check('Vendredi 19h30 : pas encore de rappel', count($GLOBALS['SENT']) === 0);
+$eq->at('2026-12-04 20:05');
+check('Vendredi 20h05 : rappel pour le week-end', count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0]['message'], 'Demain est un jour creux') !== false, $GLOBALS['SENT'][0]['message'] ?? '');
+$eq->at('2026-12-04 21:00');
+check('Une seule fois', count($GLOBALS['SENT']) === 1);
+$eq->at('2026-12-06 12:00');                     // dimanche midi, départ prévu plus tard
+check('Dimanche midi : pas de rappel (départ plus tard)', count($GLOBALS['SENT']) === 1);
+$eq->at('2026-12-06 17:30');                     // l'heure de départ (anticipé) est passée
+check('Dimanche 17h30 : rappel « maintenant »', count($GLOBALS['SENT']) === 2 && strpos($GLOBALS['SENT'][1]['message'], 'maintenant') !== false, $GLOBALS['SENT'][1]['message'] ?? '');
+$status->value = 182;
+$GLOBALS['SENT'] = array();
+$eq->at('2026-12-06 17:35');
+check('Branchée : charge lancée, pas de rappel', $mode->value === 'Normal' && count($GLOBALS['SENT']) === 0, $eq->infos['reason']);
+
+echo "Fin de charge\n";
+$status->value = 194; $pince->value = 7000;
+$eq->at('2026-12-06 18:00');
+$soc->value = 100; $soc->date = '2026-12-06 21:00:00';
+$eq->at('2026-12-06 21:05');
+check('Objectif atteint : retour Eco et message', $mode->value === 'Eco' && count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0]['message'], 'charge terminée') !== false, $GLOBALS['SENT'][0]['message'] ?? '');
+$eq->at('2026-12-06 21:10');
+check('Une seule notification', count($GLOBALS['SENT']) === 1);
+$GLOBALS['SENT'] = array();
+$soc->value = 60; $status->value = 182;
+$eq->actAt('2026-12-07 10:00', 'boost_now');
+$status->value = 181;
+$eq->at('2026-12-07 12:00');
+$eq->at('2026-12-07 12:20');
+check('Boost terminé : message', count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0]['message'], 'fin du boost') !== false, $GLOBALS['SENT'][0]['message'] ?? '');
+
 echo "\n" . ($failures === 0 ? 'Tous les tests passent.' : $failures . ' échec(s).') . "\n";
 exit($failures === 0 ? 0 : 1);
 
