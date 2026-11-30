@@ -523,7 +523,7 @@ class ChargePlanner extends eqLogic {
         $map['Laisser faire'] = 'none';
         config::save('ask_map', json_encode(array('map' => $map, 'run_end' => $runEnd)), 'ChargePlanner');
         log::add('ChargePlanner', 'info', $this->getHumanName() . ' : alerte envoyée — ' . $message);
-        self::notify($message, $answers, $runEnd);
+        self::notify($message, $answers, $runEnd, $now);
     }
 
     /**
@@ -623,14 +623,14 @@ class ChargePlanner extends eqLogic {
     const ASK_KEY = 'chargeplanner_reponse';
 
     /** Envoie un message (avec réponses proposées si $answers, sur le principe du « ask » des scénarios). */
-    public static function notify($message, array $answers = array(), $until = 0) {
+    public static function notify($message, array $answers = array(), $until = 0, $now = null) {
         $cmd = self::resolveCmd(self::globalConfig('notify_cmd', ''));
         if (!is_object($cmd) || $cmd->getType() !== 'action') {
             log::add('ChargePlanner', 'warning', 'Notification impossible : commande de message introuvable');
             return false;
         }
         $options = array('title' => 'ChargePlanner', 'message' => $message);
-        if (count($answers) > 0 && $until > time()) {
+        if (count($answers) > 0 && $until > ($now === null ? time() : (int) $now)) {
             scenario::removeData(self::ASK_KEY);
             $cmd->setCache('ask::variable', self::ASK_KEY);
             $cmd->setCache('ask::endtime', (int) $until);
@@ -919,8 +919,11 @@ class ChargePlanner extends eqLogic {
             $decision['source'] = 'none';
             $decision['reason'] = __('Charge coupée jusqu\'à', __FILE__) . ' ' . ChargePlannerFormat::when($cutUntil, $now)
                 . ' (' . __('choix Telegram', __FILE__) . ') — ' . $decision['reason'];
-            // Les objectifs reprennent à la fin de la coupure.
-            $decision['start_text'] = ChargePlannerFormat::when($cutUntil, $now);
+            // Un départ prévu pendant la coupure est repoussé à sa fin ; un départ
+            // plus tardif (ex. dimanche soir pour lundi 7h) reste affiché tel quel.
+            if ($decision['start'] === null || (int) $decision['start'] < $cutUntil) {
+                $decision['start_text'] = ChargePlannerFormat::when($cutUntil, $now);
+            }
         }
 
         $pilot = $this->getCmd(null, 'pilot');

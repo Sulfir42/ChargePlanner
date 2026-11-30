@@ -242,6 +242,8 @@ check('Après minuit : charge coupée', $mode->value === 'Eco' && strpos($eq->in
 $eq->at('2026-11-30 03:00');
 check('3h (le plan voudrait charger) : reste coupée', $mode->value === 'Eco', $eq->infos['reason']);
 check('Pendant la coupure : départ à la reprise, plus d\'estimation', $eq->infos['start'] === 'mer. 0h00' && $eq->infos['estimate'] === '—', $eq->infos['start'] . ' / ' . $eq->infos['estimate']);
+$eq->at('2026-11-30 09:00');
+check('Pendant la coupure, un départ prévu après la reprise reste affiché', $eq->infos['start'] !== 'mer. 0h00' && $eq->infos['start'] !== '—', $eq->infos['start'] . ' | ' . $eq->infos['reason']);
 $eq->at('2026-12-02 00:05');
 check('Mercredi 0h05 : la coupure est levée', strpos($eq->infos['reason'], 'coupée') === false, $eq->infos['reason']);
 
