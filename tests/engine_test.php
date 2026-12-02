@@ -93,6 +93,25 @@ $p['now'] = ts('2026-11-18 14:00');
 $d = $engine->decide($p);
 check('Sans préférence creux : départ jeudi 21h45', $d['start'] === ts('2026-11-19 21:45'), date('D H:i', (int) $d['start']));
 
+echo "Verrou par objectif (mercredi 21h : vendredi 60 % atteint, lundi 7h 100 % prévu dimanche)\n";
+$p = $base + array('objectives' => array(
+    array('enabled' => 1, 'day' => 5, 'time' => '07:00', 'target' => 60),
+    array('enabled' => 1, 'day' => 1, 'time' => '07:00', 'target' => 100),
+));
+$p['now'] = ts('2026-12-02 18:45'); $p['soc'] = 27; $p['early_start'] = true; $p['next_solar'] = ts('2026-12-03 10:00');
+$d = $engine->decide($p);
+check('18h45 à 27 % : charge pour vendredi', $d['mode'] === 'Normal' && $d['deadline'] === ts('2026-12-04 07:00'), $d['reason']);
+$p['latched'] = (int) $d['deadline'];
+$p['now'] = ts('2026-12-02 21:05'); $p['soc'] = 62;
+$d = $engine->decide($p);
+check('21h05 à 62 % : vendredi atteint, plus de charge pour lundi', $d['mode'] === 'Eco' && strpos($d['reason'], 'dim.') !== false, $d['reason']);
+$p['latched'] = 1; // ancien verrou (avant 0.5.3)
+$d = $engine->decide($p);
+check('Ancien verrou « 1 » : ignoré', $d['mode'] === 'Eco', $d['reason']);
+$p['latched'] = ts('2026-12-07 07:00'); $p['now'] = ts('2026-12-06 21:00'); $p['soc'] = 70;
+$d = $engine->decide($p);
+check('Dimanche 21h, verrou sur lundi : charge', $d['mode'] === 'Normal', $d['reason']);
+
 echo "Plusieurs objectifs\n";
 $p = $base + array('objectives' => array(
     array('enabled' => 1, 'day' => 5, 'time' => '00:00', 'target' => 50),

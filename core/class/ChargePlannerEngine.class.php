@@ -147,7 +147,11 @@ class ChargePlannerEngine {
         // Verrou : une fois la charge lancée pour cet objectif, on ne la coupe
         // pas à chaque mise à jour du % (qui arrive par à-coups), sauf pour
         // éviter de charger en heure pleine quand le plan vise les heures creuses.
-        $latched = !empty($p['latched'])
+        // Le verrou ne vaut que pour l'objectif qui a lancé la charge (son
+        // échéance) : un objectif atteint ne passe pas la main au suivant.
+        $lock = $p['latched'] ?? false;
+        $lockHit = ($lock === true) || (is_int($lock) && $lock > 1 && $lock === $deadline);
+        $latched = $lockHit
             && (empty($p['prefer_offpeak']) || $inPlan || $this->calendar->isOffPeakDay($now));
         $result['normal_now'] = $inPlan || $latched || $result['late'];
         return $result;
@@ -157,7 +161,7 @@ class ChargePlannerEngine {
      * Décision globale pour une voiture.
      *
      * @param array $p now, soc, capacity_kwh, efficiency, power_w, margin_min,
-     *                 prefer_offpeak, latched, objectives[], boost_start (ts|null),
+     *                 prefer_offpeak, latched (échéance verrouillée, ou true = toutes), objectives[], boost_start (ts|null),
      *                 early_start (bool), next_solar (ts : prochain moment où le
      *                 solaire peut aider ; maintenant s'il aide déjà)
      * @return array mode (Normal|Eco), source (boost|objective|none), reason,

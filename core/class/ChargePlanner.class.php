@@ -905,7 +905,7 @@ class ChargePlanner extends eqLogic {
             'power_w' => (float) $this->getConfiguration('power_w', 7200),
             'margin_min' => (int) $this->getConfiguration('margin_min', 30),
             'prefer_offpeak' => (int) $this->getConfiguration('prefer_offpeak', 1) === 1,
-            'latched' => (int) $this->getCache('latched', 0) === 1,
+            'latched' => (int) $this->getCache('latched', 0),
             'objectives' => $this->objectives(),
             'boost_start' => $boostStart > 0 ? $boostStart : null,
             'early_start' => (int) self::globalConfig('early_start', 1) === 1,
@@ -969,7 +969,7 @@ class ChargePlanner extends eqLogic {
                     $this->setCache('set_mode', 'Normal');
                 }
             }
-            $this->setCache('latched', $decision['source'] === 'objective' ? 1 : 0);
+            $this->setCache('latched', $decision['source'] === 'objective' ? (int) $decision['deadline'] : 0);
         } else {
             $this->releaseControl(true, $reason);
             $this->setCache('latched', 0);
