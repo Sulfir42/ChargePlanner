@@ -184,6 +184,53 @@ class ChargePlannerReport {
     }
 
     /* ------------------------------------------------------------------ */
+    /* Borne verrouillée avec une voiture branchée                          */
+    /* ------------------------------------------------------------------ */
+
+    /** Statut Wallbox « verrouillée, voiture branchée » : la voiture ne peut pas charger. */
+    const STATUS_LOCKED_CAR = 210;
+
+    /**
+     * Voiture branchée sur une borne verrouillée depuis quelques minutes :
+     * propose de la déverrouiller (une fois par branchement).
+     */
+    public static function lockCheck($pilotage, $now) {
+        if (!ChargePlanner::isActive() || (int) ChargePlanner::globalConfig('notify_lock', 1) !== 1) {
+            return;
+        }
+        $delay = max(1, (int) ChargePlanner::globalConfig('lock_min', 5)) * 60;
+        foreach (ChargePlanner::BORNES as $i) {
+            $status = ChargePlanner::readCmdValue(ChargePlanner::globalConfig('borne' . $i . '_status', ''));
+            $sinceKey = 'lock_car_since_' . $i;
+            $askedKey = 'lock_car_asked_' . $i;
+            if (!is_numeric($status) || (int) $status !== self::STATUS_LOCKED_CAR) {
+                if ((int) $pilotage->getCache($sinceKey, 0) !== 0) {
+                    $pilotage->setCache($sinceKey, 0);
+                    $pilotage->setCache($askedKey, 0);
+                }
+                continue;
+            }
+            $since = (int) $pilotage->getCache($sinceKey, 0);
+            if ($since === 0) {
+                $pilotage->setCache($sinceKey, $now);
+                continue;
+            }
+            if ($now - $since < $delay || (int) $pilotage->getCache($askedKey, 0) === 1) {
+                continue;
+            }
+            $pilotage->setCache($askedKey, 1);
+            $name = ChargePlanner::borneName($i);
+            $unlock = 'Déverrouiller ' . $name;
+            $keep = 'Laisser verrouillée';
+            config::save('ask_map', json_encode(array('map' => array($unlock => 'unlock' . $i, $keep => 'none'), 'run_end' => 0)), 'ChargePlanner');
+            $msg = '🔒 ' . $name . ' est verrouillée alors qu\'une voiture est branchée depuis ' . round(($now - $since) / 60)
+                . ' min : elle ne peut pas charger. Déverrouiller la borne ?';
+            log::add('ChargePlanner', 'info', $msg);
+            ChargePlanner::notify($msg, array($unlock, $keep), $now + 7200, $now);
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Jour / nuit                                                         */
     /* ------------------------------------------------------------------ */
 
@@ -204,6 +251,7 @@ class ChargePlannerReport {
         self::account($pilotage, $now, $calendar);
         self::weekly($pilotage, $now);
         self::staleCheck($pilotage, $now);
+        self::lockCheck($pilotage, $now);
         $pilotage->checkAndUpdateCmd('soleil', self::isDaylight($now) ? 1 : 0);
     }
 }

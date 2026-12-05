@@ -142,6 +142,8 @@ foreach (scenario::all() as $sc) {
       cpCmdRow('borne' . $b . '_toggle', '{{Pause / reprise (action bascule)}}', 'action');
       cpCmdRow('borne' . $b . '_refresh', '{{Rafraîchir (action)}}', 'action', '{{Exécutée avant chaque cycle en fonctionnement actif, comme dans le scénario.}}');
       cpCmdRow('borne' . $b . '_energy', '{{Énergie de la session (info, kWh)}}', 'info', '{{Sert à estimer le % des voitures entre deux remontées du constructeur.}}');
+      cpCmdRow('borne' . $b . '_lock', '{{Verrouillage (info, 1 = verrouillée)}}', 'info');
+      cpCmdRow('borne' . $b . '_lock_toggle', '{{Verrouiller / déverrouiller (action bascule)}}', 'action', '{{Utilisée pour déverrouiller la borne depuis Telegram quand une voiture est branchée sur une borne verrouillée.}}');
       cpNumberRow('borne' . $b . '_pmax', '{{Puissance maximum}}', '7400', 'W');
       ?>
     <?php } ?>
@@ -235,6 +237,7 @@ foreach (scenario::all() as $sc) {
         <label class="checkbox-inline"><input type="checkbox" class="configKey" data-l1key="notify_plug">{{Rappel si une voiture n'est pas branchée}}</label>
         <label class="checkbox-inline"><input type="checkbox" class="configKey" data-l1key="notify_end">{{Fin de charge}}</label>
         <label class="checkbox-inline"><input type="checkbox" class="configKey" data-l1key="report_enabled">{{Bilan de la semaine}}</label>
+        <label class="checkbox-inline"><input type="checkbox" class="configKey" data-l1key="notify_lock">{{Borne verrouillée avec une voiture branchée}}</label>
       </div>
     </div>
     <div class="form-group">
@@ -255,6 +258,7 @@ foreach (scenario::all() as $sc) {
     <?php
     cpNumberRow('price_offpeak', '{{Prix du kWh en jour creux}}', '0.17', '€');
     cpNumberRow('price_full', '{{Prix du kWh en heures pleines}}', '0.21', '€');
+    cpNumberRow('lock_min', '{{Proposer de déverrouiller après}}', '5', 'min');
     cpNumberRow('stale_min', '{{Alerte si une Wallbox ne donne plus de nouvelles depuis}}', '30', 'min');
     ?>
   </fieldset>

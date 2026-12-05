@@ -76,7 +76,7 @@ php tests/site_test.php     # régulation, bornes, observation / actif
 php tests/regulator_diff_test.php  # portage comparé au scénario d'origine
 php tests/veille_test.php   # veille stable des bornes en attente
 php tests/partage_test.php  # partage avec une borne en pause
-php tests/report_test.php   # comptage, bilan, Wallbox muette
+php tests/report_test.php   # comptage, bilan, Wallbox muette, borne verrouillée
 ```
 
 ## Licence

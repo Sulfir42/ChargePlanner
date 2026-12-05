@@ -14,7 +14,15 @@ class cmd {
     public static function byId($id) { return null; }
     public static function byString($s) { foreach ($GLOBALS['CMDS'] as $c) { if ($c->human === $s) { return $c; } } throw new Exception('?'); }
     public function getType() { return $this->type; }
-    public function execCmd($o = array()) { if ($this->type === 'action') { $GLOBALS['SENT'][] = $o['message']; return; } return $this->value; }
+    public $onExec = null;
+    public function execCmd($o = array()) {
+        if ($this->type === 'action') {
+            if (isset($o['message'])) { $GLOBALS['SENT'][] = $o['message']; $GLOBALS['ANSWERS'] = $o['answer'] ?? null; }
+            if ($this->onExec) { ($this->onExec)(); }
+            return;
+        }
+        return $this->value;
+    }
     public function getCollectDate() { return $this->date; }
     public function setCache($k, $v = null) {}
 }
@@ -25,8 +33,8 @@ class eqLogic {
     public function setCache($k, $v) { $this->cache[$k] = $v; }
     public function checkAndUpdateCmd($k, $v) { $this->infos[$k] = $v; }
 }
-class scenario { public static function removeData($k) {} public static function getData($k) { return ''; } }
-class system {}
+class scenario { public static $data = array(); public static function removeData($k) { unset(self::$data[$k]); } public static function getData($k) { return self::$data[$k] ?? ''; } }
+class system { public static function php($c) {} }
 require_once __DIR__ . '/../core/class/ChargePlanner.class.php';
 class Car extends eqLogic { public function getPlannerType() { return $this->type; } public function currentBorne() { return $this->borne; } public function getName() { return $this->name; } }
 
@@ -91,6 +99,39 @@ $GLOBALS['CONFIG']['fonctionnement'] = 'observation';
 $st->date = date('Y-m-d H:i:s', time() - 7200);
 ChargePlannerReport::staleCheck($pil, time());
 check('En observation : pas d\'alerte', count($GLOBALS['SENT']) === 2);
+
+echo "Borne verrouillée avec une voiture branchée\n";
+$GLOBALS['CONFIG']['fonctionnement'] = 'actif';
+$GLOBALS['CONFIG']['borne1_name'] = 'Wallbox 01';
+$st->date = date('Y-m-d H:i:s');
+$lock = mk('#lock1#', 1); $toggle = mk('#tog1#', null, 'action');
+$toggle->onExec = function () use ($lock) { $lock->value = $lock->value ? 0 : 1; };
+$GLOBALS['CONFIG']['borne1_lock'] = '#lock1#'; $GLOBALS['CONFIG']['borne1_lock_toggle'] = '#tog1#';
+$GLOBALS['SENT'] = array();
+$t0 = strtotime('2026-12-05 17:30');
+$st->value = 210;
+ChargePlannerReport::lockCheck($pil, $t0);
+ChargePlannerReport::lockCheck($pil, $t0 + 240);
+check('Moins de 5 min : pas de message', count($GLOBALS['SENT']) === 0);
+ChargePlannerReport::lockCheck($pil, $t0 + 300);
+check('5 min : question envoyée', count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0], 'Wallbox 01 est verrouillée') !== false, $GLOBALS['SENT'][0] ?? '');
+check('Choix : déverrouiller / laisser', $GLOBALS['ANSWERS'] === array('Déverrouiller Wallbox 01', 'Laisser verrouillée'), json_encode($GLOBALS['ANSWERS'], JSON_UNESCAPED_UNICODE));
+ChargePlannerReport::lockCheck($pil, $t0 + 900);
+check('Une seule fois par branchement', count($GLOBALS['SENT']) === 1);
+scenario::$data['chargeplanner_reponse'] = 'Déverrouiller Wallbox 01';
+ChargePlanner::$unlockWait = 0;
+ChargePlanner::handleAnswers($t0 + 910);
+check('Réponse : borne déverrouillée', $lock->value === 0 && strpos(end($GLOBALS['SENT']), 'déverrouillée, la charge peut démarrer') !== false, end($GLOBALS['SENT']));
+scenario::$data['chargeplanner_reponse'] = 'Déverrouiller Wallbox 01';
+ChargePlanner::handleAnswers($t0 + 920);
+check('Déjà déverrouillée : pas de bascule (sinon elle se reverrouillerait)', $lock->value === 0 && strpos(end($GLOBALS['SENT']), 'déjà déverrouillée') !== false, end($GLOBALS['SENT']));
+$st->value = 194; ChargePlannerReport::lockCheck($pil, $t0 + 1000);
+$st->value = 210; $GLOBALS['SENT'] = array();
+ChargePlannerReport::lockCheck($pil, $t0 + 2000); ChargePlannerReport::lockCheck($pil, $t0 + 2400);
+check('Nouveau branchement : nouvelle question', count($GLOBALS['SENT']) === 1);
+$st->value = 209; $GLOBALS['SENT'] = array();
+ChargePlannerReport::lockCheck($pil, $t0 + 3000); ChargePlannerReport::lockCheck($pil, $t0 + 4000);
+check('Verrouillée sans voiture : rien', count($GLOBALS['SENT']) === 0);
 
 echo "Jour / nuit\n";
 check('29/11 à 12h : jour', ChargePlannerReport::isDaylight(strtotime('2026-11-29 12:00')));

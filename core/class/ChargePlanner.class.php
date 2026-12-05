@@ -751,6 +751,12 @@ class ChargePlanner extends eqLogic {
             // Filet de sécurité : reconnaître la réponse à son texte.
             if (stripos($answer, 'Couper') === 0 || stripos($answer, 'Arrêter') === 0 || stripos($answer, 'Arreter') === 0) {
                 $action = 'cut';
+            } elseif (stripos($answer, 'Déverrouiller') === 0 || stripos($answer, 'Deverrouiller') === 0) {
+                foreach (self::BORNES as $i) {
+                    if (stripos($answer, self::borneName($i)) !== false) {
+                        $action = 'unlock' . $i;
+                    }
+                }
             } elseif (stripos($answer, 'Laisser') === 0) {
                 $action = 'none';
             } elseif (preg_match('/^Priorit\S*\s+(.+)$/u', $answer, $m)) {
@@ -763,6 +769,10 @@ class ChargePlanner extends eqLogic {
         }
         log::add('ChargePlanner', 'info', 'Réponse reçue : ' . $answer . ($action === null ? ' (inconnue)' : ''));
         if ($action === null || $action === 'none') {
+            return;
+        }
+        if (preg_match('/^unlock(\d+)$/', $action, $m)) {
+            self::unlockBorne((int) $m[1]);
             return;
         }
         $runEnd = (int) (is_array($ask) ? ($ask['run_end'] ?? 0) : 0);
@@ -781,6 +791,48 @@ class ChargePlanner extends eqLogic {
             self::notify('✅ C\'est noté : ' . ChargePlannerFormat::when($from, $now, true) . ', les 2 bornes passeront en mode Eco et la charge s\'arrêtera'
                 . ' (solaire uniquement). Les objectifs reprendront ' . ChargePlannerFormat::when((int) $next, $now, true) . ' (prochain jour creux).');
         }
+    }
+
+    /**
+     * Déverrouille une borne (réponse Telegram). La commande Wallbox est une
+     * bascule : on ne l'envoie que si la borne est bien verrouillée.
+     */
+    /** Attente (s) entre la commande, le rafraîchissement et la relecture. */
+    public static $unlockWait = 4;
+
+    public static function unlockBorne($i) {
+        $wait = self::$unlockWait;
+        $name = self::borneName($i);
+        $lockRef = self::globalConfig('borne' . $i . '_lock', '');
+        $toggle = self::resolveCmd(self::globalConfig('borne' . $i . '_lock_toggle', ''));
+        $locked = self::readCmdValue($lockRef);
+        if (!is_object($toggle) || $toggle->getType() !== 'action') {
+            self::notify('⚠️ ' . $name . ' : commande de verrouillage non configurée dans le plugin, déverrouille-la depuis l\'appli Wallbox.');
+            return false;
+        }
+        if (is_numeric($locked) && (int) $locked === 0) {
+            self::notify('🔓 ' . $name . ' est déjà déverrouillée.');
+            return true;
+        }
+        log::add('ChargePlanner', 'info', $name . ' : déverrouillage (choix Telegram)');
+        $toggle->execCmd();
+        $refresh = self::resolveCmd(self::globalConfig('borne' . $i . '_refresh', ''));
+        if ($wait > 0) {
+            sleep($wait);
+        }
+        if (is_object($refresh)) {
+            $refresh->execCmd();
+            if ($wait > 0) {
+                sleep($wait);
+            }
+        }
+        $after = self::readCmdValue($lockRef);
+        if (is_numeric($after) && (int) $after === 1) {
+            self::notify('⚠️ ' . $name . ' : déverrouillage envoyé, mais la borne indique encore « verrouillée ». À vérifier dans l\'appli Wallbox.');
+            return false;
+        }
+        self::notify('🔓 ' . $name . ' déverrouillée, la charge peut démarrer.');
+        return true;
     }
 
     /* ------------------------------------------------------------------ */

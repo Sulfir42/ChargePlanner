@@ -41,6 +41,8 @@ function ChargePlanner_defaults() {
         $defaults['borne' . $i . '_refresh'] = '#[Maison][' . $wb . '][Rafraîchir]#';
         $defaults['borne' . $i . '_energy'] = '#[Maison][' . $wb . '][Énergie consommée]#';
         $defaults['borne' . $i . '_pmax'] = 7400;
+        $defaults['borne' . $i . '_lock'] = '#[Maison][' . $wb . '][Accès borne]#';
+        $defaults['borne' . $i . '_lock_toggle'] = '#[Maison][' . $wb . '][Verrouillage Déverrouillage du chargeur]#';
     }
     // Départ anticipé en jour creux et alertes (0.4)
     $defaults['early_start'] = 1;
@@ -58,6 +60,9 @@ function ChargePlanner_defaults() {
     $defaults['price_offpeak'] = 0.17;
     $defaults['price_full'] = 0.21;
     $defaults['stale_min'] = 30;
+    // Borne verrouillée avec une voiture branchée (0.5.4)
+    $defaults['notify_lock'] = 1;
+    $defaults['lock_min'] = 5;
     for ($d = 1; $d <= 7; $d++) {
         $defaults['offpeak_day_' . $d] = in_array($d, array(3, 6, 7), true) ? 1 : 0;
     }

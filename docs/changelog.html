@@ -15,6 +15,12 @@
 <h1>ChargePlanner — changelog</h1>
 <p><a href="index.html">← Documentation</a></p>
 
+<h2>0.5.4 — 05/12/2026 (beta)</h2>
+<ul>
+  <li><strong>Borne verrouillée avec une voiture branchée</strong> : au bout de 5 min (réglable), message Telegram « Déverrouiller la borne ? » avec deux choix, « Déverrouiller … » (appliqué en quelques secondes, avec confirmation) ou « Laisser verrouillée ». Une fois par branchement. Le plugin vérifie que la borne est bien verrouillée avant d'envoyer la commande (c'est une bascule).</li>
+  <li>Nouvelles commandes par borne dans la configuration : verrouillage (info) et verrouiller / déverrouiller (action), préremplies.</li>
+</ul>
+
 <h2>0.5.3 — 02/12/2026 (beta)</h2>
 <ul>
   <li>Correctif : une charge lancée pour un objectif (ex. vendredi 60 %) s'arrête quand cet objectif est atteint. Avant, le maintien de charge passait à l'objectif suivant (ex. lundi 100 %) et la voiture continuait de charger alors que ce dernier était prévu plus tard (dimanche soir), sans laisser sa chance au solaire.</li>
