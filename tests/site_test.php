@@ -214,6 +214,24 @@ check('État de coupure publié', strpos((string) $pil->cmdValue('coupure'), 'Au
 $pil->execute(array('action' => 'cut_off'));
 check('Coupure annulée', (int) $GLOBALS['CONFIG']['cut_from'] === 0 && $pil->cmdValue('coupure') === 'Aucune');
 
+echo "Borne verrouillée hors charge : pas de bascule en boucle\n";
+$lockCmd = mk('#[M][Wallbox01][lock]#', 'info', 1);
+$GLOBALS['CONFIG']['borne1_lock'] = $lockCmd->human;
+$statusCmd = cmd::byString($GLOBALS['CONFIG']['borne1_status']);
+$saved = $statusCmd->value;
+$statusCmd->value = 182;
+$io = new ChargePlannerJeedomIO(true);
+$GLOBALS['EXEC'] = array();
+$io->toggle(1);
+check('En pause et verrouillée : bascule non envoyée', count($GLOBALS['EXEC']) === 0 && strpos(implode(',', $io->ops), 'reprise impossible') !== false, implode(',', $io->ops));
+$lockCmd->value = 0;
+$io->toggle(1);
+check('Déverrouillée : bascule envoyée', count($GLOBALS['EXEC']) === 1, implode(',', $GLOBALS['EXEC']));
+$lockCmd->value = 1; $statusCmd->value = 194; $GLOBALS['EXEC'] = array();
+$io->toggle(1);
+check('En charge (verrouillage armé) : la pause reste possible', count($GLOBALS['EXEC']) === 1);
+$statusCmd->value = $saved; $lockCmd->value = 0;
+
 echo "Retour en observation\n";
 $GLOBALS['CONFIG']['fonctionnement'] = 'observation';
 ChargePlanner::postConfig_fonctionnement('observation');

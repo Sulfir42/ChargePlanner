@@ -29,6 +29,9 @@ class cmd {
 class eqLogic {
     public $cache = array(); public $infos = array(); public $name = ''; public $borne = 1; public $type = 'vehicule';
     public static function byType($t, $e = false) { return $GLOBALS['EQS']; }
+    public static function byLogicalId($id, $t) { return $GLOBALS['BORNE_EQS'][$id] ?? null; }
+    public $mode = 'Eco';
+    public function cmdValue($k, $d = '') { return $k === 'mode' ? $this->mode : $d; }
     public function getCache($k, $d = '') { return array_key_exists($k, $this->cache) ? $this->cache[$k] : $d; }
     public function setCache($k, $v) { $this->cache[$k] = $v; }
     public function checkAndUpdateCmd($k, $v) { $this->infos[$k] = $v; }
@@ -129,6 +132,22 @@ $st->value = 194; ChargePlannerReport::lockCheck($pil, $t0 + 1000);
 $st->value = 210; $GLOBALS['SENT'] = array();
 ChargePlannerReport::lockCheck($pil, $t0 + 2000); ChargePlannerReport::lockCheck($pil, $t0 + 2400);
 check('Nouveau branchement : nouvelle question', count($GLOBALS['SENT']) === 1);
+echo "Session en pause sur une borne verrouillée\n";
+$b1 = new eqLogic(); $GLOBALS['BORNE_EQS'] = array('borne1' => $b1);
+$st->value = 194; ChargePlannerReport::lockCheck($pil, $t0 + 2500);
+$lock->value = 1; $st->value = 182; $b1->mode = 'Eco'; $GLOBALS['SENT'] = array();
+ChargePlannerReport::lockCheck($pil, $t0 + 2600); ChargePlannerReport::lockCheck($pil, $t0 + 3000);
+check('En pause, verrouillée, borne en Eco : pas d\'alerte (pause normale)', count($GLOBALS['SENT']) === 0);
+check('lockedNotCharging vrai', ChargePlannerReport::lockedNotCharging(1));
+$b1->mode = 'Normal';
+ChargePlannerReport::lockCheck($pil, $t0 + 3100); ChargePlannerReport::lockCheck($pil, $t0 + 3400);
+check('En pause, verrouillée, borne en Normal (boost) : question après 5 min', count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0], 'ne peut pas reprendre') !== false, $GLOBALS['SENT'][0] ?? '');
+$lock->value = 0;
+check('Déverrouillée : plus bloquée', !ChargePlannerReport::lockedNotCharging(1));
+$lock->value = 1; $st->value = 194;
+check('Verrouillée mais en charge (armée) : pas bloquée', !ChargePlannerReport::lockedNotCharging(1));
+$lock->value = 0; $b1->mode = 'Eco';
+
 $st->value = 209; $GLOBALS['SENT'] = array();
 ChargePlannerReport::lockCheck($pil, $t0 + 3000); ChargePlannerReport::lockCheck($pil, $t0 + 4000);
 check('Verrouillée sans voiture : rien', count($GLOBALS['SENT']) === 0);

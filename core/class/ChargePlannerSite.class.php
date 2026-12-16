@@ -116,6 +116,12 @@ class ChargePlannerJeedomIO implements ChargePlannerRegulatorIO {
     }
 
     public function toggle($borneId) {
+        // Borne verrouillée hors charge : la Wallbox refuse la reprise, inutile
+        // d'envoyer la bascule en boucle (l'alerte Telegram propose de déverrouiller).
+        if (ChargePlannerReport::lockedNotCharging($borneId)) {
+            $this->ops[] = ChargePlanner::borneName($borneId) . ' verrouillée : reprise impossible';
+            return;
+        }
         $this->action(ChargePlanner::globalConfig('borne' . $borneId . '_toggle', ''), array(),
             ChargePlanner::borneName($borneId) . ' bascule pause/reprise');
     }

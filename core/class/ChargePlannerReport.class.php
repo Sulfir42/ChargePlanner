@@ -190,6 +190,33 @@ class ChargePlannerReport {
     /** Statut Wallbox « verrouillée, voiture branchée » : la voiture ne peut pas charger. */
     const STATUS_LOCKED_CAR = 210;
 
+    /** Statuts Wallbox « en charge ». */
+    const STATUS_CHARGING = array(193, 194, 195);
+    /** Voiture branchée mais pas en charge (programmée, en pause, en attente). */
+    const STATUS_CAR_IDLE = array(177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189);
+
+    /** Borne verrouillée avec une voiture branchée qui ne charge pas. */
+    public static function lockedNotCharging($i) {
+        $status = ChargePlanner::readCmdValue(ChargePlanner::globalConfig('borne' . $i . '_status', ''));
+        if (!is_numeric($status)) {
+            return false;
+        }
+        if ((int) $status === self::STATUS_LOCKED_CAR) {
+            return true;
+        }
+        if (!in_array((int) $status, self::STATUS_CAR_IDLE, true)) {
+            return false;
+        }
+        $lock = ChargePlanner::readCmdValue(ChargePlanner::globalConfig('borne' . $i . '_lock', ''));
+        return is_numeric($lock) && (int) $lock === 1;
+    }
+
+    /** La borne est en mode Normal (le plugin veut charger). */
+    private static function borneWantsCharge($i) {
+        $borne = ChargePlannerSite::borneEq($i);
+        return is_object($borne) && trim((string) $borne->cmdValue('mode', '')) === 'Normal';
+    }
+
     /**
      * Voiture branchée sur une borne verrouillée depuis quelques minutes :
      * propose de la déverrouiller (une fois par branchement).
@@ -203,7 +230,11 @@ class ChargePlannerReport {
             $status = ChargePlanner::readCmdValue(ChargePlanner::globalConfig('borne' . $i . '_status', ''));
             $sinceKey = 'lock_car_since_' . $i;
             $askedKey = 'lock_car_asked_' . $i;
-            if (!is_numeric($status) || (int) $status !== self::STATUS_LOCKED_CAR) {
+            // 210 : branchée sur une borne verrouillée. Session en pause / en attente
+            // sur une borne verrouillée : bloquant seulement si le plugin veut charger.
+            $blocked = is_numeric($status) && ((int) $status === self::STATUS_LOCKED_CAR
+                || (self::lockedNotCharging($i) && self::borneWantsCharge($i)));
+            if (!$blocked) {
                 if ((int) $pilotage->getCache($sinceKey, 0) !== 0) {
                     $pilotage->setCache($sinceKey, 0);
                     $pilotage->setCache($askedKey, 0);
@@ -223,8 +254,11 @@ class ChargePlannerReport {
             $unlock = 'Déverrouiller ' . $name;
             $keep = 'Laisser verrouillée';
             config::save('ask_map', json_encode(array('map' => array($unlock => 'unlock' . $i, $keep => 'none'), 'run_end' => 0)), 'ChargePlanner');
-            $msg = '🔒 ' . $name . ' est verrouillée alors qu\'une voiture est branchée depuis ' . round(($now - $since) / 60)
-                . ' min : elle ne peut pas charger. Déverrouiller la borne ?';
+            $msg = (int) $status === self::STATUS_LOCKED_CAR
+                ? '🔒 ' . $name . ' est verrouillée alors qu\'une voiture est branchée depuis ' . round(($now - $since) / 60)
+                    . ' min : elle ne peut pas charger. Déverrouiller la borne ?'
+                : '🔒 ' . $name . ' est verrouillée : la charge en pause ne peut pas reprendre (depuis ' . round(($now - $since) / 60)
+                    . ' min). Déverrouiller la borne ?';
             log::add('ChargePlanner', 'info', $msg);
             ChargePlanner::notify($msg, array($unlock, $keep), $now + 7200, $now);
         }
