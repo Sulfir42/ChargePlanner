@@ -15,10 +15,9 @@
 <h1>ChargePlanner — changelog</h1>
 <p><a href="index.html">← Documentation</a></p>
 
-<h2>0.5.5 — 16/12/2026 (beta)</h2>
+<h2>0.5.6 — 16/12/2026 (beta)</h2>
 <ul>
-  <li>Borne verrouillée alors qu'une session est en pause ou en attente (voiture déjà branchée avant le verrouillage) : la Wallbox refuse de reprendre. La question Telegram « Déverrouiller ? » part aussi dans ce cas, quand la borne est en mode Normal (boost, objectif). En Eco, une pause est normale : pas d'alerte.</li>
-  <li>La régulation n'envoie plus la bascule pause / reprise en boucle à une borne verrouillée hors charge (la pause d'une charge en cours reste possible).</li>
+  <li>Retour au comportement de la 0.5.4 : les changements de la 0.5.5 (borne verrouillée avec une session en pause) sont retirés. Le verrou n'empêchait pas la reprise ; la régulation relance de nouveau la reprise tant que la charge ne démarre pas.</li>
 </ul>
 
 <h2>0.5.4 — 05/12/2026 (beta)</h2>
