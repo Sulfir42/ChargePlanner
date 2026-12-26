@@ -77,7 +77,18 @@
 <ul>
   <li><strong>Boost (prochain jour creux)</strong> : démarre au prochain jour creux à l'heure configurée (0h05), ou tout de suite si on est déjà un jour creux.</li>
   <li><strong>Boost immédiat</strong> : passe en Normal maintenant.</li>
-  <li>Le boost s'arrête tout seul quand la voiture est débranchée, quand la charge est terminée (la borne attend la voiture depuis 15 min, ou batterie à 100 %), ou au bout de 24 h. La borne revient alors à son mode d'origine.</li>
+  <li>Le boost s'arrête tout seul quand la voiture est débranchée, quand la charge est terminée (la borne attend la voiture depuis 15 min, ou batterie à 100 %), ou au bout de 24 h. Après une charge terminée, la borne reste en Normal jusqu'au débranchement (voir « Préchauffage sur secteur ») ; sinon elle revient à son mode d'origine.</li>
+</ul>
+
+<h2>Préchauffage sur secteur</h2>
+<p>Pour que le préchauffage du matin se fasse sur le secteur et non sur la batterie (option « Garder le secteur pour le préchauffage » de chaque voiture, activée par défaut) :</p>
+<ul>
+  <li><strong>Objectif à 100 % atteint</strong> : la borne reste en Normal jusqu'à 30 min après l'heure de l'objectif (la voiture pleine ne tire que pour le préchauffage).</li>
+  <li><strong>Objectif sous 100 %</strong> : la borne repasse en Eco en fin de charge, puis en Normal de 30 min avant à 30 min après l'heure de l'objectif.</li>
+  <li><strong>Boost terminé</strong> : la borne reste en Normal jusqu'au débranchement (la voiture s'arrête à sa propre limite de charge).</li>
+  <li>Retour en Eco dès que la voiture est débranchée, ou 30 min après l'heure de l'objectif si elle n'est pas partie.</li>
+  <li>Pendant un arrêt des charges (choix Telegram), seule la fenêtre autour de l'heure de l'objectif reste autorisée.</li>
+  <li>Les durées avant / après se règlent dans la configuration du plugin (30 min par défaut).</li>
 </ul>
 
 <h2>5. Commandes</h2>

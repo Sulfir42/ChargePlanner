@@ -201,7 +201,7 @@ class ChargePlanner extends eqLogic {
         }
         $defaults = array(
             'capacity_kwh' => 50, 'efficiency' => 90, 'power_w' => 7200, 'margin_min' => 30,
-            'prefer_offpeak' => 1, 'default_borne' => 1,
+            'prefer_offpeak' => 1, 'default_borne' => 1, 'precond_hold' => 1,
             'obj1_enabled' => 0, 'obj1_day' => 5, 'obj1_time' => '00:00', 'obj1_target' => 50,
             'obj2_enabled' => 0, 'obj2_day' => 7, 'obj2_time' => '22:00', 'obj2_target' => 100,
         );
@@ -548,7 +548,78 @@ class ChargePlanner extends eqLogic {
     }
 
     /** Notification de fin de charge (boost ou objectif atteint). */
-    private function notifyEnd($soc, $now, $kind, array $decision = array()) {
+    /* ------------------------------------------------------------------ */
+    /* Préchauffage : secteur maintenu                                     */
+    /* ------------------------------------------------------------------ */
+
+    private function precondEnabled() {
+        return (int) $this->getConfiguration('precond_hold', 1) === 1;
+    }
+
+    private function precondBefore() {
+        return max(0, (int) self::globalConfig('precond_before_min', 30)) * 60;
+    }
+
+    private function precondAfter() {
+        return max(0, (int) self::globalConfig('precond_after_min', 30)) * 60;
+    }
+
+    /** $kind : 'full' (objectif 100 % atteint, jusqu'à $until), 'boost' (jusqu'au débranchement), '' (aucun). */
+    private function setHold($kind, $until) {
+        $this->setCache('hold_kind', $kind);
+        $this->setCache('hold_until', (int) $until);
+        if ($kind !== '') {
+            log::add('ChargePlanner', 'info', $this->getHumanName() . ' : secteur maintenu pour le préchauffage '
+                . ($kind === 'boost' ? 'jusqu\'au débranchement' : 'jusqu\'à ' . date('d/m H:i', (int) $until)));
+        }
+    }
+
+    /**
+     * Faut-il garder la borne en Normal pour que le préchauffage se fasse sur le secteur ?
+     *  - autour de l'heure d'un objectif (30 min avant / 30 min après), toujours ;
+     *  - après un objectif à 100 % atteint, jusqu'à 30 min après son heure ;
+     *  - après un boost terminé, jusqu'au débranchement.
+     * Un arrêt des charges (Telegram) n'autorise que la fenêtre autour de l'objectif.
+     * Retourne [raison, texte court] ou null.
+     */
+    private function precondHold($connected, $now, $cutUntil) {
+        if (!$connected || !$this->precondEnabled()) {
+            return null;
+        }
+        $before = $this->precondBefore();
+        $after = $this->precondAfter();
+        foreach ($this->objectives() as $o) {
+            if (empty($o['enabled']) || empty($o['day']) || !isset($o['target']) || $o['target'] === '') {
+                continue;
+            }
+            $deadline = ChargePlannerEngine::nextDeadline($now - $after, (int) $o['day'], (string) $o['time']);
+            if ($now >= $deadline - $before && $now <= $deadline + $after) {
+                $end = ChargePlannerFormat::when($deadline + $after, $now);
+                return array(sprintf(__('Préchauffage : secteur disponible jusqu\'à %s', __FILE__), $end),
+                    sprintf(__('secteur maintenu jusqu\'à %s', __FILE__), $end));
+            }
+        }
+        if ($cutUntil > 0) {
+            return null;
+        }
+        $kind = (string) $this->getCache('hold_kind', '');
+        $until = (int) $this->getCache('hold_until', 0);
+        if ($kind === 'boost') {
+            return array(__('Boost terminé : secteur maintenu jusqu\'au débranchement (préchauffage)', __FILE__),
+                __('secteur maintenu jusqu\'au débranchement', __FILE__));
+        }
+        if ($kind === 'full') {
+            if ($now <= $until) {
+                $end = ChargePlannerFormat::when($until, $now);
+                return array(sprintf(__('Voiture pleine : secteur maintenu jusqu\'à %s (préchauffage)', __FILE__), $end),
+                    sprintf(__('secteur maintenu jusqu\'à %s', __FILE__), $end));
+            }
+            $this->setHold('', 0);
+        }
+        return null;
+    }
+
+    private function notifyEnd($soc, $now, $kind, array $decision = array(), $extra = '') {
         if ((int) self::globalConfig('notify_end', 1) !== 1 || self::isSimulation()
             || trim((string) self::globalConfig('notify_cmd', '')) === '') {
             return;
@@ -561,6 +632,9 @@ class ChargePlanner extends eqLogic {
             $msg .= ', objectif ' . ChargePlannerFormat::when((int) $decision['deadline'], $now, true) . ' atteint.';
         } else {
             $msg .= ($kind === 'boost' ? ', fin du boost.' : '.');
+        }
+        if ($extra !== '') {
+            $msg .= ' ' . $extra;
         }
         log::add('ChargePlanner', 'info', $this->getHumanName() . ' : ' . $msg);
         self::notify($msg);
@@ -941,7 +1015,12 @@ class ChargePlanner extends eqLogic {
                 $this->clearBoost('voiture débranchée');
             } elseif ($waiting && $waitingSince > 0 && $now - $waitingSince >= self::DONE_WAIT) {
                 $this->clearBoost('charge terminée');
-                $this->notifyEnd($soc, $now, 'boost');
+                $extra = '';
+                if ($this->precondEnabled() && $connected) {
+                    $this->setHold('boost', -1);
+                    $extra = __('La borne reste en Normal jusqu\'au débranchement : le préchauffage se fera sur le secteur.', __FILE__);
+                }
+                $this->notifyEnd($soc, $now, 'boost', array(), $extra);
             } elseif ($now - $boostStart > self::BOOST_MAX) {
                 $this->clearBoost('durée maximale atteinte');
             }
@@ -975,6 +1054,47 @@ class ChargePlanner extends eqLogic {
             // plus tardif (ex. dimanche soir pour lundi 7h) reste affiché tel quel.
             if ($decision['start'] === null || (int) $decision['start'] < $cutUntil) {
                 $decision['start_text'] = ChargePlannerFormat::when($cutUntil, $now);
+            }
+        }
+
+        // Débranchée : plus de maintien du secteur.
+        if (!$connected && (string) $this->getCache('hold_kind', '') !== '') {
+            $this->setHold('', 0);
+        }
+
+        // Fin d'une charge pour objectif (décision du moteur, avant maintien).
+        $engineMode = $decision['mode'];
+        $endExtra = null;
+        if ($engineMode === 'Normal' && $connected && $decision['source'] === 'objective') {
+            $this->setCache('charging_deadline', (int) $decision['deadline']);
+            $this->setCache('charging_target', (float) $decision['target']);
+        } elseif ((int) $this->getCache('charging_deadline', 0) > 0 && $engineMode !== 'Normal') {
+            $doneDeadline = (int) $this->getCache('charging_deadline', 0);
+            $doneTarget = (float) $this->getCache('charging_target', 0);
+            $this->setCache('charging_deadline', 0);
+            $after = $this->precondAfter();
+            if ($this->precondEnabled() && $connected && $soc !== null && (float) $soc >= $doneTarget - 1
+                && $now < $doneDeadline + $after) {
+                if ($doneTarget >= 100) {
+                    $this->setHold('full', $doneDeadline + $after);
+                    $endExtra = sprintf(__('La borne reste en Normal jusqu\'à %s : le préchauffage se fera sur le secteur.', __FILE__),
+                        ChargePlannerFormat::when($doneDeadline + $after, $now, true));
+                } else {
+                    $endExtra = sprintf(__('La borne repasse en Eco, puis en Normal de %s à %s pour le préchauffage.', __FILE__),
+                        ChargePlannerFormat::when($doneDeadline - $this->precondBefore(), $now, true),
+                        date('G\hi', $doneDeadline + $after));
+                }
+            }
+        }
+
+        // Maintien du secteur pour le préchauffage.
+        if ($decision['mode'] !== 'Normal') {
+            $hold = $this->precondHold($connected, $now, $cutUntil);
+            if ($hold !== null) {
+                $decision['mode'] = 'Normal';
+                $decision['source'] = 'hold';
+                $decision['reason'] = $hold[0] . ' — ' . $decision['reason'];
+                $decision['start_text'] = $hold[1];
             }
         }
 
@@ -1070,10 +1190,10 @@ class ChargePlanner extends eqLogic {
         // Fin de charge pour un objectif : prévenir une fois l'objectif atteint.
         if ($wanted === 'Normal' && $connected && $decision['source'] === 'objective') {
             $this->setCache('obj_charging', 1);
-        } elseif ((int) $this->getCache('obj_charging', 0) === 1 && $wanted !== 'Normal') {
+        } elseif ((int) $this->getCache('obj_charging', 0) === 1 && $engineMode !== 'Normal') {
             $this->setCache('obj_charging', 0);
-            if ($connected && $decision['source'] === 'none' && (float) $decision['need_kwh'] <= 0 && !empty($decision['deadline'])) {
-                $this->notifyEnd($soc, $now, 'objective', $decision);
+            if ($connected && in_array($decision['source'], array('none', 'hold'), true) && (float) $decision['need_kwh'] <= 0 && !empty($decision['deadline'])) {
+                $this->notifyEnd($soc, $now, 'objective', $decision, (string) $endExtra);
             }
         }
 

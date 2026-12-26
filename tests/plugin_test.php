@@ -142,7 +142,12 @@ $status->value = 181; // voiture pleine, attend une demande
 $eq->at('2026-11-11 05:00');
 check('Fin détectée, attente 15 min', $mode->value === 'Normal');
 $eq->at('2026-11-11 05:20');
-check('Charge terminée : retour Eco et boost effacé', $mode->value === 'Eco' && $eq->infos['boost'] === 0, $eq->infos['boost_text']);
+check('Charge terminée : boost effacé, secteur maintenu (préchauffage)', $mode->value === 'Normal' && $eq->infos['boost'] === 0 && strpos($eq->infos['reason'], 'débranchement') !== false, $eq->infos['reason']);
+$eq->at('2026-11-11 08:00');
+check('Le matin : toujours Normal tant que branchée', $mode->value === 'Normal', $eq->infos['reason']);
+$status->value = 161;
+$eq->at('2026-11-11 08:30');
+check('Débranchée : retour Eco', $mode->value === 'Eco' && ($eq->cache['hold_kind'] ?? '') === '', $eq->infos['reason']);
 
 echo "Boost immédiat puis débranchement\n";
 $status->value = 182;
@@ -181,7 +186,11 @@ check('Estimation SOC avec 10 kWh borne : ~67 %', abs($eq->infos['soc'] - 67.3) 
 check('Toujours Normal (verrou)', $mode->value === 'Normal', $eq->infos['reason']);
 $soc->value = 100; $soc->date = '2026-11-15 21:30:00';
 $eq->at('2026-11-15 21:35');
-check('100 % atteint : retour Eco', $mode->value === 'Eco', $eq->infos['reason']);
+check('100 % atteint : secteur maintenu jusqu\'à 22h30', $mode->value === 'Normal' && strpos($eq->infos['reason'], '22h30') !== false, $eq->infos['reason']);
+$eq->at('2026-11-15 22:20');
+check('Toujours Normal avant 22h30', $mode->value === 'Normal');
+$eq->at('2026-11-15 22:31');
+check('22h31, voiture pas partie : retour Eco', $mode->value === 'Eco', $eq->infos['reason']);
 
 echo "Fonctionnement observation\n";
 $GLOBALS['CONFIG']['fonctionnement'] = 'observation';
@@ -272,7 +281,7 @@ $status->value = 194; $pince->value = 7000;
 $eq->at('2026-12-06 18:00');
 $soc->value = 100; $soc->date = '2026-12-06 21:00:00';
 $eq->at('2026-12-06 21:05');
-check('Objectif atteint : retour Eco et message', $mode->value === 'Eco' && count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0]['message'], 'charge terminée') !== false, $GLOBALS['SENT'][0]['message'] ?? '');
+check('Objectif 100 % atteint : reste Normal et message', $mode->value === 'Normal' && count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0]['message'], 'charge terminée') !== false && strpos($GLOBALS['SENT'][0]['message'], 'reste en Normal jusqu\'à aujourd\'hui 22h30') !== false, $GLOBALS['SENT'][0]['message'] ?? '');
 $eq->at('2026-12-06 21:10');
 check('Une seule notification', count($GLOBALS['SENT']) === 1);
 $GLOBALS['SENT'] = array();
@@ -281,7 +290,46 @@ $eq->actAt('2026-12-07 10:00', 'boost_now');
 $status->value = 181;
 $eq->at('2026-12-07 12:00');
 $eq->at('2026-12-07 12:20');
-check('Boost terminé : message', count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0]['message'], 'fin du boost') !== false, $GLOBALS['SENT'][0]['message'] ?? '');
+check('Boost terminé : message', count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0]['message'], 'fin du boost') !== false && strpos($GLOBALS['SENT'][0]['message'], 'jusqu\'au débranchement') !== false, $GLOBALS['SENT'][0]['message'] ?? '');
+$status->value = 161; $eq->at('2026-12-07 13:00');
+
+echo "Objectif sous 100 % (vendredi 7h00 60 %)\n";
+$eq->conf['obj1_day'] = 5; $eq->conf['obj1_time'] = '07:00'; $eq->conf['obj1_target'] = 60;
+$soc->value = 40; $soc->date = '2026-12-09 18:00:00'; $status->value = 182; $pince->value = 0; $mode->value = 'Eco';
+$eq->cache['latched'] = 0; $eq->cache['owned'] = 0; $eq->cache['obj_charging'] = 0;
+$GLOBALS['SENT'] = array();
+$eq->at('2026-12-09 20:00');                     // mercredi, jour creux : charge pour vendredi
+check('Mercredi : charge pour vendredi', $mode->value === 'Normal', $eq->infos['reason']);
+$status->value = 194; $pince->value = 7000;
+$eq->at('2026-12-09 20:30');
+$soc->value = 61; $soc->date = '2026-12-09 22:00:00'; $status->value = 181;
+$eq->at('2026-12-09 22:05');
+check('60 % atteint : retour Eco', $mode->value === 'Eco', $eq->infos['reason']);
+check('Message : Normal de 6h30 à 7h30', count($GLOBALS['SENT']) === 1 && strpos($GLOBALS['SENT'][0]['message'], 'puis en Normal de vendredi 6h30 à 7h30') !== false, $GLOBALS['SENT'][0]['message'] ?? '');
+$eq->at('2026-12-11 06:25');
+check('Vendredi 6h25 : encore Eco', $mode->value === 'Eco', $eq->infos['reason']);
+$eq->at('2026-12-11 06:30');
+check('Vendredi 6h30 : Normal pour le préchauffage', $mode->value === 'Normal' && strpos($eq->infos['reason'], 'Préchauffage') !== false, $eq->infos['reason']);
+check('Tuile : « secteur maintenu jusqu\'à 7h30 »', $eq->infos['start'] === 'secteur maintenu jusqu\'à 7h30', $eq->infos['start']);
+$status->value = 161;
+$eq->at('2026-12-11 06:50');
+check('Débranchée pendant la fenêtre : retour Eco', $mode->value === 'Eco', $eq->infos['reason']);
+$status->value = 181;
+$eq->at('2026-12-11 07:31');
+check('Rebranchée après 7h30 : Eco', $mode->value === 'Eco', $eq->infos['reason']);
+
+echo "Arrêt des charges et maintien du secteur\n";
+$eq->cache['hold_kind'] = 'boost'; $eq->cache['hold_until'] = -1;
+$GLOBALS['CONFIG']['cut_from'] = strtotime('2026-12-12 00:00'); $GLOBALS['CONFIG']['cut_until'] = strtotime('2026-12-16 00:00');
+$eq->at('2026-12-12 10:00');
+check('Arrêt des charges : pas de maintien après boost', $mode->value === 'Eco', $eq->infos['reason']);
+$eq->at('2026-12-18 06:40');                     // après l'arrêt, fenêtre vendredi
+$GLOBALS['CONFIG']['cut_from'] = strtotime('2026-12-18 00:00'); $GLOBALS['CONFIG']['cut_until'] = strtotime('2026-12-19 00:00');
+$eq->cache['hold_kind'] = ''; $eq->at('2026-12-18 06:45');
+check('Arrêt des charges : la fenêtre de préchauffage reste autorisée', $mode->value === 'Normal' && strpos($eq->infos['reason'], 'Préchauffage') !== false, $eq->infos['reason']);
+$GLOBALS['CONFIG']['cut_from'] = 0; $GLOBALS['CONFIG']['cut_until'] = 0;
+$eq->conf['precond_hold'] = 0; $eq->at('2026-12-18 06:50');
+check('Option désactivée : Eco', $mode->value === 'Eco', $eq->infos['reason']);
 
 echo "\n" . ($failures === 0 ? 'Tous les tests passent.' : $failures . ' échec(s).') . "\n";
 exit($failures === 0 ? 0 : 1);

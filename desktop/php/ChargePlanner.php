@@ -188,6 +188,14 @@ $days = ChargePlannerFormat::DAYS;
               <input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="prefer_offpeak">
             </div>
           </div>
+          <div class="form-group">
+            <label class="col-sm-3 control-label">{{Garder le secteur pour le préchauffage}}
+              <sup><i class="fas fa-question-circle tooltips" title="{{Objectif à 100 % atteint : la borne reste en Normal jusqu'à 30 min après l'heure de l'objectif. Objectif sous 100 % : la borne repasse en Normal de 30 min avant à 30 min après l'heure de l'objectif. Boost terminé : la borne reste en Normal jusqu'au débranchement. Ainsi le préchauffage se fait sur le secteur et non sur la batterie. Retour en Eco dès que la voiture est débranchée.}}"></i></sup>
+            </label>
+            <div class="col-sm-3">
+              <input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="precond_hold">
+            </div>
+          </div>
         </form>
         <table class="table table-bordered table-condensed" style="max-width:720px;">
           <thead>

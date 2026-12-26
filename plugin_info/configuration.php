@@ -256,6 +256,8 @@ foreach (scenario::all() as $sc) {
       <div class="col-md-2"><input type="time" class="configKey form-control" data-l1key="report_time"></div>
     </div>
     <?php
+    cpNumberRow('precond_before_min', '{{Préchauffage : secteur disponible avant l\'heure de l\'objectif}}', '30', 'min');
+    cpNumberRow('precond_after_min', '{{Préchauffage : secteur maintenu après l\'heure de l\'objectif}}', '30', 'min');
     cpNumberRow('price_offpeak', '{{Prix du kWh en jour creux}}', '0.17', '€');
     cpNumberRow('price_full', '{{Prix du kWh en heures pleines}}', '0.21', '€');
     cpNumberRow('lock_min', '{{Proposer de déverrouiller après}}', '5', 'min');

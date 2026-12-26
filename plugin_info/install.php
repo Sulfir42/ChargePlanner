@@ -63,6 +63,9 @@ function ChargePlanner_defaults() {
     // Borne verrouillée avec une voiture branchée (0.5.4)
     $defaults['notify_lock'] = 1;
     $defaults['lock_min'] = 5;
+    // Préchauffage sur secteur (0.6)
+    $defaults['precond_before_min'] = 30;
+    $defaults['precond_after_min'] = 30;
     for ($d = 1; $d <= 7; $d++) {
         $defaults['offpeak_day_' . $d] = in_array($d, array(3, 6, 7), true) ? 1 : 0;
     }
@@ -80,6 +83,11 @@ function ChargePlanner_setup() {
     ChargePlannerSite::ensureCoreEquipments();
     foreach (eqLogic::byType('ChargePlanner') as $eqLogic) {
         try {
+            // Voitures existantes : préchauffage sur secteur activé par défaut (0.6).
+            if ($eqLogic->getPlannerType() === 'vehicule' && $eqLogic->getConfiguration('precond_hold', '') === '') {
+                $eqLogic->setConfiguration('precond_hold', 1);
+                $eqLogic->save(true);
+            }
             $eqLogic->checkAndCreateCommands();
         } catch (Exception $e) {
             log::add('ChargePlanner', 'warning', 'Mise à jour des commandes impossible pour ' . $eqLogic->getName() . ' : ' . $e->getMessage());
