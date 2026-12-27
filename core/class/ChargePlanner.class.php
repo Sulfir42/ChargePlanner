@@ -172,6 +172,11 @@ class ChargePlanner extends eqLogic {
             }
             self::handleAnswers(time());
             ChargePlannerReport::minute(time());
+            foreach (eqLogic::byType('ChargePlanner', true) as $eqLogic) {
+                if ($eqLogic->getPlannerType() === 'vehicule') {
+                    $eqLogic->wakeCheck(time());
+                }
+            }
             if (is_object($pilotage)) {
                 $pilotage->checkAndUpdateCmd('coupure', self::cutText(time()));
             }
@@ -390,6 +395,49 @@ class ChargePlanner extends eqLogic {
             $index = (int) $this->getConfiguration('default_borne', 1);
         }
         return in_array($index, self::BORNES, true) ? $index : 1;
+    }
+
+    /** Délai entre le début effectif d'une charge et l'actualisation de la voiture. */
+    const WAKE_DELAY = 60;
+
+    /**
+     * 1 minute après le début effectif d'une charge (borne « en charge »), exécute la
+     * commande « Actualiser » de la voiture, une fois par charge, pour obtenir un % à jour.
+     */
+    public function wakeCheck($now) {
+        $ref = (string) $this->getConfiguration('refresh_cmd', '');
+        if ($ref === '' || !self::isActive()) {
+            return;
+        }
+        $status = self::readCmdValue($this->borneCmd('status'));
+        $charging = is_numeric($status) && in_array((int) $status, array(193, 194, 195), true);
+        if (!$charging) {
+            if ((int) $this->getCache('charge_seen', 0) !== 0) {
+                $this->setCache('charge_seen', 0);
+                $this->setCache('charge_woken', 0);
+            }
+            return;
+        }
+        $seen = (int) $this->getCache('charge_seen', 0);
+        if ($seen === 0) {
+            $this->setCache('charge_seen', $now);
+            return;
+        }
+        if ((int) $this->getCache('charge_woken', 0) === 1 || $now - $seen < self::WAKE_DELAY) {
+            return;
+        }
+        $this->setCache('charge_woken', 1);
+        $cmd = self::resolveCmd($ref);
+        if (!is_object($cmd) || $cmd->getType() !== 'action') {
+            log::add('ChargePlanner', 'warning', $this->getHumanName() . ' : commande « Actualiser la voiture » introuvable (' . $ref . ')');
+            return;
+        }
+        try {
+            $cmd->execCmd();
+            log::add('ChargePlanner', 'info', $this->getHumanName() . ' : charge en cours depuis 1 min, actualisation de la voiture');
+        } catch (Throwable $e) {
+            log::add('ChargePlanner', 'warning', $this->getHumanName() . ' : actualisation de la voiture impossible : ' . $e->getMessage());
+        }
     }
 
     private function borneCmd($key) {

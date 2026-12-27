@@ -88,6 +88,22 @@ function ChargePlanner_setup() {
                 $eqLogic->setConfiguration('precond_hold', 1);
                 $eqLogic->save(true);
             }
+            // 0.6.2 : « Actualiser » de l'équipement constructeur proposé par défaut.
+            if ($eqLogic->getPlannerType() === 'vehicule' && $eqLogic->getConfiguration('refresh_cmd', '') === ''
+                && $eqLogic->getConfiguration('soc_cmd', '') !== '') {
+                try {
+                    $socCmd = cmd::byString($eqLogic->getConfiguration('soc_cmd'));
+                    $refresh = is_object($socCmd) ? cmd::byEqLogicIdAndLogicalId($socCmd->getEqLogic_id(), 'refresh') : null;
+                    $src = is_object($socCmd) ? $socCmd->getEqLogic() : null;
+                    // Pas un virtuel : son « Rafraîchir » ne réveille pas la voiture.
+                    if (is_object($refresh) && is_object($src) && $src->getEqType_name() !== 'virtual') {
+                        $eqLogic->setConfiguration('refresh_cmd', '#' . $refresh->getHumanName() . '#');
+                        $eqLogic->save(true);
+                    }
+                } catch (Exception $e) {
+                    // commande batterie introuvable : rien à proposer
+                }
+            }
             $eqLogic->checkAndCreateCommands();
         } catch (Exception $e) {
             log::add('ChargePlanner', 'warning', 'Mise à jour des commandes impossible pour ' . $eqLogic->getName() . ' : ' . $e->getMessage());

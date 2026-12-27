@@ -150,6 +150,17 @@ $days = ChargePlannerFormat::DAYS;
                 </div>
               </div>
               <div class="form-group">
+                <label class="col-sm-4 control-label">{{Actualiser la voiture (action, optionnel)}}
+                  <sup><i class="fas fa-question-circle tooltips" title="{{Exécutée 1 minute après le début effectif de chaque charge, pour réveiller la voiture et obtenir un niveau de batterie à jour.}}"></i></sup>
+                </label>
+                <div class="col-sm-7">
+                  <div class="input-group">
+                    <input class="eqLogicAttr form-control roundedLeft" data-l1key="configuration" data-l2key="refresh_cmd" placeholder="#[Garage][E208 GT][Actualiser]#">
+                    <span class="input-group-btn"><a class="btn btn-default roundedRight chargePlannerSelectCmd" data-type="action"><i class="fas fa-list-alt"></i></a></span>
+                  </div>
+                </div>
+              </div>
+              <div class="form-group">
                 <label class="col-sm-4 control-label">{{Capacité utile (kWh)}}</label>
                 <div class="col-sm-3">
                   <input type="number" min="5" max="200" step="0.1" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="capacity_kwh">

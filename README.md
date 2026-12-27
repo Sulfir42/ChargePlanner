@@ -59,6 +59,8 @@ une variation du budget de 3 A ou moins ne renvoie pas de consigne.
 - **Estimation avant arrêt** : quand un arrêt des charges est programmé
   (choix Telegram), % attendu au moment de l'arrêt au rythme mesuré
   (ex. « ~85 % lun. 0h00 »). Pendant l'arrêt, un départ prévu qui tomberait dans l'arrêt est repoussé à sa fin.
+- **Réveil de la voiture** : une commande « Actualiser » (optionnelle) est
+  exécutée 1 minute après le début effectif de chaque charge.
 - **Préchauffage sur secteur** : objectif à 100 % atteint → borne gardée en
   Normal jusqu'à 30 min après l'heure de l'objectif ; objectif sous 100 % →
   Eco en fin de charge puis Normal de 30 min avant à 30 min après ; boost

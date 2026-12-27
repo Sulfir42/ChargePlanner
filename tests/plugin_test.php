@@ -207,6 +207,24 @@ check('Nouvelle valeur constructeur : on repart d\'elle', $eq->infos['soc'] == 3
 $soc->vdate = null; $mode->value = 'Eco'; $status->value = 182;
 $eq->cache['owned'] = 0; $eq->cache['latched'] = 0; $eq->cache['hold_kind'] = '';
 
+echo "Actualisation de la voiture 1 min après le début de charge\n";
+$wake = mkcmd(40, '#[G][E208][Actualiser]#', 'action');
+$wakes = 0; $wake->onExec = function () use (&$wakes) { $wakes++; };
+$eq->conf['refresh_cmd'] = '#[G][E208][Actualiser]#';
+$status->value = 182; $eq->wakeCheck(strtotime('2026-12-27 17:00'));
+$status->value = 194; $eq->wakeCheck(strtotime('2026-12-27 17:01'));
+check('Début de charge : pas encore', $wakes === 0);
+$eq->wakeCheck(strtotime('2026-12-27 17:01:50'));
+check('Moins d\'1 min : pas encore', $wakes === 0);
+$eq->wakeCheck(strtotime('2026-12-27 17:02'));
+check('1 min après : voiture actualisée', $wakes === 1);
+$eq->wakeCheck(strtotime('2026-12-27 17:30'));
+check('Une seule fois par charge', $wakes === 1);
+$status->value = 182; $eq->wakeCheck(strtotime('2026-12-27 18:00'));
+$status->value = 194; $eq->wakeCheck(strtotime('2026-12-27 21:00')); $eq->wakeCheck(strtotime('2026-12-27 21:01'));
+check('Nouvelle charge (reprise après pause) : à nouveau', $wakes === 2);
+unset($eq->conf['refresh_cmd']); $status->value = 182;
+
 echo "Fonctionnement observation\n";
 $GLOBALS['CONFIG']['fonctionnement'] = 'observation';
 $soc->value = 40; $soc->date = '2026-11-22 10:00:00'; $status->value = 182; $energy->value = 0;
