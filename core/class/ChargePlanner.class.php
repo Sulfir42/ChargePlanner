@@ -143,7 +143,10 @@ class ChargePlanner extends eqLogic {
         if (!is_object($cmd) || $cmd->getType() !== 'info') {
             return null;
         }
-        return array('value' => $cmd->execCmd(), 'date' => $cmd->getCollectDate());
+        // valueDate : date du dernier CHANGEMENT de valeur. Certains plugins (StellantisConnect)
+        // réécrivent la même valeur à chaque synchro, ce qui rafraîchit seulement collectDate.
+        $valueDate = method_exists($cmd, 'getValueDate') ? $cmd->getValueDate() : '';
+        return array('value' => $cmd->execCmd(), 'date' => $valueDate !== '' && $valueDate !== null ? $valueDate : $cmd->getCollectDate());
     }
 
     /** Statuts Wallbox où une voiture est branchée (mêmes plages que la tuile). */

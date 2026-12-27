@@ -43,7 +43,9 @@ class cmd {
         if ($this->type === 'action') { $f = $this->onExec; if ($f) { $f(); } $GLOBALS['LOG'][] = 'EXEC ' . $this->human; return; }
         return $this->value;
     }
+    public $vdate = null;
     public function getCollectDate() { return $this->date; }
+    public function getValueDate() { return $this->vdate ?? $this->date; }
     public function setLogicalId($l) { $this->logicalId = $l; }
     public function getLogicalId() { return $this->logicalId; }
     public function setEqLogic_id($id) {}
@@ -191,6 +193,19 @@ $eq->at('2026-11-15 22:20');
 check('Toujours Normal avant 22h30', $mode->value === 'Normal');
 $eq->at('2026-11-15 22:31');
 check('22h31, voiture pas partie : retour Eco', $mode->value === 'Eco', $eq->infos['reason']);
+
+echo "Batterie voiture réécrite sans changer (synchro sans nouvelle donnée)\n";
+$eq->cache['soc_ref_key'] = ''; $status->value = 194; $energy->value = 0;
+$soc->value = 24; $soc->date = '2026-12-27 16:30:00'; $soc->vdate = '2026-12-27 16:30:00';
+$eq->at('2026-12-27 16:35');
+$energy->value = 3.1; $soc->date = '2026-12-27 17:20:00';   // le plugin constructeur réécrit 24 à 17h20
+$eq->at('2026-12-27 17:21');
+check('24 % réécrit sans changement : l\'énergie de la borne compte quand même (~29 %)', abs($eq->infos['soc'] - 29.4) < 0.3, (string) $eq->infos['soc']);
+$soc->value = 31; $soc->date = $soc->vdate = '2026-12-27 17:25:00';
+$eq->at('2026-12-27 17:26');
+check('Nouvelle valeur constructeur : on repart d\'elle', $eq->infos['soc'] == 31, (string) $eq->infos['soc']);
+$soc->vdate = null; $mode->value = 'Eco'; $status->value = 182;
+$eq->cache['owned'] = 0; $eq->cache['latched'] = 0; $eq->cache['hold_kind'] = '';
 
 echo "Fonctionnement observation\n";
 $GLOBALS['CONFIG']['fonctionnement'] = 'observation';
