@@ -151,7 +151,7 @@ $days = ChargePlannerFormat::DAYS;
               </div>
               <div class="form-group">
                 <label class="col-sm-4 control-label">{{Actualiser la voiture (action, optionnel)}}
-                  <sup><i class="fas fa-question-circle tooltips" title="{{Exécutée 1 minute après le début effectif de chaque charge, pour réveiller la voiture et obtenir un niveau de batterie à jour.}}"></i></sup>
+                  <sup><i class="fas fa-question-circle tooltips" title="{{Exécutée 1 minute après le début effectif de chaque charge, puis toutes les 30 minutes tant qu'elle charge (si le dernier réveil date de plus de 30 minutes), pour obtenir un niveau de batterie à jour.}}"></i></sup>
                 </label>
                 <div class="col-sm-7">
                   <div class="input-group">

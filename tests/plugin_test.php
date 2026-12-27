@@ -207,10 +207,11 @@ check('Nouvelle valeur constructeur : on repart d\'elle', $eq->infos['soc'] == 3
 $soc->vdate = null; $mode->value = 'Eco'; $status->value = 182;
 $eq->cache['owned'] = 0; $eq->cache['latched'] = 0; $eq->cache['hold_kind'] = '';
 
-echo "Actualisation de la voiture 1 min après le début de charge\n";
+echo "Actualisation de la voiture pendant la charge\n";
 $wake = mkcmd(40, '#[G][E208][Actualiser]#', 'action');
 $wakes = 0; $wake->onExec = function () use (&$wakes) { $wakes++; };
 $eq->conf['refresh_cmd'] = '#[G][E208][Actualiser]#';
+$soc->vdate = '2026-12-27 12:00:00';                       // dernière remontée de la voiture : midi
 $status->value = 182; $eq->wakeCheck(strtotime('2026-12-27 17:00'));
 $status->value = 194; $eq->wakeCheck(strtotime('2026-12-27 17:01'));
 check('Début de charge : pas encore', $wakes === 0);
@@ -218,12 +219,21 @@ $eq->wakeCheck(strtotime('2026-12-27 17:01:50'));
 check('Moins d\'1 min : pas encore', $wakes === 0);
 $eq->wakeCheck(strtotime('2026-12-27 17:02'));
 check('1 min après : voiture actualisée', $wakes === 1);
-$eq->wakeCheck(strtotime('2026-12-27 17:30'));
-check('Une seule fois par charge', $wakes === 1);
-$status->value = 182; $eq->wakeCheck(strtotime('2026-12-27 18:00'));
-$status->value = 194; $eq->wakeCheck(strtotime('2026-12-27 21:00')); $eq->wakeCheck(strtotime('2026-12-27 21:01'));
-check('Nouvelle charge (reprise après pause) : à nouveau', $wakes === 2);
-unset($eq->conf['refresh_cmd']); $status->value = 182;
+$eq->wakeCheck(strtotime('2026-12-27 17:20'));
+check('Moins de 30 min après : rien', $wakes === 1);
+$eq->wakeCheck(strtotime('2026-12-27 17:32'));
+check('30 min après : nouvelle actualisation', $wakes === 2);
+$soc->vdate = '2026-12-27 17:50:00';                       // la voiture remonte d'elle-même
+$eq->wakeCheck(strtotime('2026-12-27 18:05'));
+check('La voiture a remonté une valeur il y a 15 min : rien', $wakes === 2);
+$eq->wakeCheck(strtotime('2026-12-27 18:21'));
+check('30 min après sa remontée : actualisation', $wakes === 3);
+$status->value = 182; $eq->wakeCheck(strtotime('2026-12-27 18:30'));
+$status->value = 194; $eq->wakeCheck(strtotime('2026-12-27 18:31')); $eq->wakeCheck(strtotime('2026-12-27 18:32'));
+check('Reprise après pause, dernier réveil < 30 min : rien', $wakes === 3);
+$status->value = 181; $eq->wakeCheck(strtotime('2026-12-27 19:30'));
+check('Charge terminée (voiture pleine) : rien', $wakes === 3);
+unset($eq->conf['refresh_cmd']); $status->value = 182; $soc->vdate = null;
 
 echo "Fonctionnement observation\n";
 $GLOBALS['CONFIG']['fonctionnement'] = 'observation';

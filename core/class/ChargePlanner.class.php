@@ -397,12 +397,16 @@ class ChargePlanner extends eqLogic {
         return in_array($index, self::BORNES, true) ? $index : 1;
     }
 
-    /** Délai entre le début effectif d'une charge et l'actualisation de la voiture. */
+    /** Délai entre le début effectif d'une charge et la première actualisation de la voiture. */
     const WAKE_DELAY = 60;
+    /** Intervalle minimal entre deux réveils de la voiture pendant une charge. */
+    const WAKE_INTERVAL = 1800;
 
     /**
-     * 1 minute après le début effectif d'une charge (borne « en charge »), exécute la
-     * commande « Actualiser » de la voiture, une fois par charge, pour obtenir un % à jour.
+     * Pendant une charge en cours (borne « en charge », pas terminée) : exécute la commande
+     * « Actualiser » de la voiture 1 minute après le début, puis toutes les 30 minutes,
+     * seulement si le dernier réveil date de plus de 30 minutes (réveil par le plugin,
+     * ou nouvelle valeur de batterie remontée par la voiture elle-même).
      */
     public function wakeCheck($now) {
         $ref = (string) $this->getConfiguration('refresh_cmd', '');
@@ -412,10 +416,7 @@ class ChargePlanner extends eqLogic {
         $status = self::readCmdValue($this->borneCmd('status'));
         $charging = is_numeric($status) && in_array((int) $status, array(193, 194, 195), true);
         if (!$charging) {
-            if ((int) $this->getCache('charge_seen', 0) !== 0) {
-                $this->setCache('charge_seen', 0);
-                $this->setCache('charge_woken', 0);
-            }
+            $this->setCache('charge_seen', 0);
             return;
         }
         $seen = (int) $this->getCache('charge_seen', 0);
@@ -423,10 +424,18 @@ class ChargePlanner extends eqLogic {
             $this->setCache('charge_seen', $now);
             return;
         }
-        if ((int) $this->getCache('charge_woken', 0) === 1 || $now - $seen < self::WAKE_DELAY) {
+        if ($now - $seen < self::WAKE_DELAY) {
             return;
         }
-        $this->setCache('charge_woken', 1);
+        $lastWake = (int) $this->getCache('car_woken_at', 0);
+        $soc = self::readCmd($this->getConfiguration('soc_cmd'));
+        if ($soc !== null && ($socTs = strtotime((string) $soc['date'])) !== false) {
+            $lastWake = max($lastWake, $socTs);
+        }
+        if ($now - $lastWake < self::WAKE_INTERVAL) {
+            return;
+        }
+        $this->setCache('car_woken_at', $now);
         $cmd = self::resolveCmd($ref);
         if (!is_object($cmd) || $cmd->getType() !== 'action') {
             log::add('ChargePlanner', 'warning', $this->getHumanName() . ' : commande « Actualiser la voiture » introuvable (' . $ref . ')');
@@ -434,7 +443,7 @@ class ChargePlanner extends eqLogic {
         }
         try {
             $cmd->execCmd();
-            log::add('ChargePlanner', 'info', $this->getHumanName() . ' : charge en cours depuis 1 min, actualisation de la voiture');
+            log::add('ChargePlanner', 'info', $this->getHumanName() . ' : charge en cours, actualisation de la voiture');
         } catch (Throwable $e) {
             log::add('ChargePlanner', 'warning', $this->getHumanName() . ' : actualisation de la voiture impossible : ' . $e->getMessage());
         }
